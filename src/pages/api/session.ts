@@ -21,7 +21,6 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
     try {
         const authUrl = new URL("/api/auth/session", MS1_URL);
 
-        // Evita problemas de resolución IPv6 entre Node/Astro y Wrangler.
         if (authUrl.hostname === "localhost") {
             authUrl.hostname = "127.0.0.1";
         }
@@ -62,7 +61,6 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
             });
             return jsonError("Respuesta de verificación inválida.", 502);
         }
-
     } catch (error) {
         console.error("[SESSION] No se pudo conectar a MS1:", {
             url: MS1_URL,
@@ -71,7 +69,6 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
 
         return jsonError("No se pudo verificar la sesión con MS1.", 503);
     }
-
 
     const isHttps = url.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
     const maxAge = Math.max(0, Math.floor(session.exp - Date.now() / 1000));
@@ -84,7 +81,14 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
         maxAge: Math.min(86400, maxAge),
     });
 
-    const redirectTo = session.role === "B2B" ? "/panel" : session.role === "DRIVER" ? "/mis-envios" : "/";
+    const redirectTo =
+        session.role === "ADMIN"
+            ? "/admin"
+            : session.role === "B2B"
+              ? "/panel"
+              : session.role === "DRIVER"
+                ? "/mis-envios"
+                : "/";
 
     return new Response(
         JSON.stringify({

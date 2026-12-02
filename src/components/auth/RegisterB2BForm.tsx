@@ -323,7 +323,7 @@ export default function RegisterB2BForm() {
                 />
                 <div
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-[rgba(113,177,220,0.25)] hover:border-theme-primary bg-[rgba(15,39,66,0.35)] cursor-pointer transition-all"
+                  className="flex items-center gap-3 p-3 rounded-xl border border-dashed border-[rgba(199,213,221,0.25)] hover:border-theme-primary bg-[rgba(186,197,211,0.35)] cursor-pointer transition-all"
                 >
                   {logoPreview ? (
                     <img

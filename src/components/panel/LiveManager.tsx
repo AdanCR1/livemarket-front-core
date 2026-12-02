@@ -188,7 +188,7 @@ export function LiveManager({
             pinnedProducts.map((prod, index) => (
               <div
                 key={prod.id}
-                className="flex items-center gap-3 p-3 rounded-lg bg-black/20 border border-[var(--panel-border)]"
+                className="flex items-center gap-3 p-3 rounded-lg bg-black/5 border border-[var(--panel-border)]"
               >
                 {/* Número de orden */}
                 <div
@@ -281,7 +281,7 @@ export function LiveManager({
                         onTogglePinProduct(p);
                         setShowPinSelector(false);
                       }}
-                      className="w-full text-left px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 flex items-center justify-between gap-3 transition-colors border border-transparent hover:border-[var(--panel-border)]"
+                      className="bg-black/5 w-full text-left px-3 py-2.5 rounded-lg text-sm hover:bg-white/5 flex items-center justify-between gap-3 transition-colors border border-transparent hover:border-[var(--panel-border)]"
                     >
                       <span className="truncate">{p.name}</span>
                       <span

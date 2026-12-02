@@ -1,4 +1,4 @@
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, useEffect, useMemo, type FormEvent } from "react";
 import { getPanelTheme } from "../../lib/panel-themes";
 import { getFieldsForNiche, type DynamicFieldConfig } from "../../lib/schemas";
 import { buildMediaUrl } from "../../lib/constants";
@@ -18,6 +18,48 @@ const SLOT_LABELS = [
   "Tercera imagen (Opcional)",
 ];
 
+/** Etiquetas amigables en español sin alterar el valor interno validado por MS2 */
+const OPTION_DISPLAY_LABELS: Record<string, string> = {
+  new: "Nuevo (en caja)",
+  nuevo: "Nuevo (en caja)",
+  brand_new: "Nuevo (en caja)",
+  sealed: "Nuevo (sellado en caja)",
+  like_new: "Poco usado (seminuevo)",
+  open_box: "Poco usado (caja abierta)",
+  "open-box": "Poco usado (caja abierta)",
+  seminuevo: "Poco usado (seminuevo)",
+  semi_new: "Poco usado (seminuevo)",
+  refurbished: "Reacondicionado (verificado)",
+  reacondicionado: "Reacondicionado (verificado)",
+  used: "Usado (con detalles de uso)",
+  usado: "Usado (con detalles de uso)",
+  for_parts: "Para repuestos",
+};
+
+function formatOptionLabel(opt: string): string {
+  const key = opt.trim().toLowerCase().replace(/\s+/g, "_");
+  return OPTION_DISPLAY_LABELS[key] ?? opt;
+}
+
+function extractProductMedia(product?: ProductWithMedia | null): Array<{ url: string; order: number }> {
+  const raw = (product as any)?.media ?? (product as any)?.product_media ?? [];
+  if (!Array.isArray(raw)) return [];
+
+  const sorted = [...raw]
+    .filter((m: any) => typeof m?.url === "string" && m.url.trim().length > 0)
+    .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+
+  const usedOrders = new Set<number>();
+  return sorted.slice(0, 3).map((m: any, idx: number) => {
+    const candidate = typeof m.order === "number" && m.order >= 0 && m.order <= 2 ? m.order : idx;
+    const order = usedOrders.has(candidate)
+      ? [0, 1, 2].find((n) => !usedOrders.has(n)) ?? idx
+      : candidate;
+    usedOrders.add(order);
+    return { url: m.url, order };
+  });
+}
+
 export function ProductForm({
   storeId,
   niche,
@@ -27,6 +69,7 @@ export function ProductForm({
 }: ProductFormProps) {
   const theme = getPanelTheme(niche);
   const dynamicFields: DynamicFieldConfig[] = getFieldsForNiche(niche);
+  const existingMedia = useMemo(() => extractProductMedia(initialProduct), [initialProduct]);
 
   const [name, setName] = useState(initialProduct?.name ?? "");
   const [description, setDescription] = useState(initialProduct?.description ?? "");
@@ -60,17 +103,24 @@ export function ProductForm({
     setAttributes(defaults);
   }, [niche, initialProduct]);
 
-  // Inicializar previews de slots desde el producto existente
+  // Inicializar previews de slots desde media o product_media existente
   useEffect(() => {
     const previews: Record<number, string | null> = { 0: null, 1: null, 2: null };
-    if (initialProduct?.media) {
-      for (const m of initialProduct.media) {
-        previews[m.order] = buildMediaUrl(m.url) ?? null;
-      }
+    for (const m of existingMedia) {
+      previews[m.order] = buildMediaUrl(m.url) ?? null;
     }
     setSlotPreviews(previews);
     setSlotFiles({ 0: null, 1: null, 2: null });
-  }, [initialProduct]);
+  }, [existingMedia]);
+
+  const descriptionLines = useMemo(
+    () =>
+      description
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+        .filter(Boolean),
+    [description]
+  );
 
   function handleAttributeChange(fieldName: string, value: unknown) {
     setAttributes((prev) => ({ ...prev, [fieldName]: value }));
@@ -83,8 +133,7 @@ export function ProductForm({
       if (file) {
         next[order] = URL.createObjectURL(file);
       } else {
-        // Si no hay file nuevo, restaurar preview del existing (o null)
-        const existing = initialProduct?.media?.find((m) => m.order === order);
+        const existing = existingMedia.find((m) => m.order === order);
         next[order] = existing ? buildMediaUrl(existing.url) ?? null : null;
       }
       return next;
@@ -94,8 +143,6 @@ export function ProductForm({
   function handleClearSlot(order: number) {
     setSlotFiles((prev) => ({ ...prev, [order]: null }));
     setSlotPreviews((prev) => ({ ...prev, [order]: null }));
-    // También marcamos la imagen existente como "removida" (el backend la borrará
-    // porque no estará en el payload).
   }
 
   async function handleFormSubmit(e: FormEvent) {
@@ -108,18 +155,16 @@ export function ProductForm({
     const hasMainImage = slotFiles[0] !== null || slotPreviews[0] !== null;
     if (!hasMainImage) {
       setErrorMsg("Debes subir al menos la imagen principal del producto.");
-      setSubmitting(false);
       return;
     }
 
     setSubmitting(true);
     try {
-      // Construir únicamente los slots que realmente tengan un archivo nuevo o una URL existente
       const mediaSlots: MediaSlotInput[] = [0, 1, 2]
         .map((order) => {
           const file = slotFiles[order];
-          const existing = initialProduct?.media?.find((m) => m.order === order);
-          const hasPreview = !!slotPreviews[order];
+          const existing = existingMedia.find((m) => m.order === order);
+          const hasPreview = Boolean(slotPreviews[order]);
           return {
             order,
             file: file ?? null,
@@ -157,27 +202,27 @@ export function ProductForm({
           <div
             className="w-10 h-10 rounded-lg flex items-center justify-center"
             style={{
-              background: `linear-gradient(135deg, ${theme.primaryColor}25, ${theme.accentColor}15)`,
+              background: `linear-gradient(135deg, ${theme.primaryColor}20, ${theme.accentColor}15)`,
               color: theme.primaryColor,
             }}
           >
             <theme.icon className="w-5 h-5" />
           </div>
-          <h2 className="text-lg md:text-xl lg:text-2xl font-bold panel-font-display">
+          <h2 className="text-lg md:text-xl lg:text-2xl font-bold panel-font-display text-[var(--panel-text)]">
             {initialProduct ? `Editar: ${initialProduct.name}` : theme.productCreationTitle}
           </h2>
         </div>
         <button
           type="button"
           onClick={onCancel}
-          className="p-2 rounded-lg text-[var(--panel-muted)] hover:text-[var(--panel-text)] transition-colors"
+          className="p-2 rounded-lg text-[var(--panel-muted)] hover:text-[var(--panel-text)] hover:bg-slate-100 transition-colors cursor-pointer"
         >
           <theme.icons.close className="w-5 h-5" />
         </button>
       </div>
 
       {errorMsg && (
-        <div className="mb-6 p-3.5 rounded-lg bg-red-500/15 border border-red-500/30 text-red-300 text-sm">
+        <div className="mb-6 p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm font-medium">
           {errorMsg}
         </div>
       )}
@@ -194,22 +239,45 @@ export function ProductForm({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Ej: Plato especial, Smartphone, Casaca..."
+              placeholder="Ej: Laptop ASUS Vivobook 15, Smartphone, Audífonos..."
               className="panel-input w-full px-4 py-2.5 text-sm"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--panel-muted)] mb-1.5">
-              Descripción
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--panel-muted)]">
+                Descripción (una característica por línea)
+              </label>
+              <span className="text-[11px] text-slate-400">
+                Enter = nuevo ítem de lista
+              </span>
+            </div>
             <textarea
-              rows={3}
+              rows={4}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe los detalles principales de tu producto..."
-              className="panel-input w-full px-4 py-2.5 text-sm resize-none"
+              placeholder={"Pantalla 15.6\" Full HD IPS\n16 GB RAM DDR4 y 512 GB SSD NVMe\nGarantía de 6 meses en tienda"}
+              className="panel-input w-full px-4 py-2.5 text-sm resize-y"
             />
+            {descriptionLines.length > 0 && (
+              <div className="mt-2.5 rounded-xl bg-slate-50 border border-slate-200/80 p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Vista previa en tienda ({descriptionLines.length} {descriptionLines.length === 1 ? "ítem" : "ítems"})
+                </span>
+                <ul className="space-y-1 text-xs text-slate-700">
+                  {descriptionLines.map((item, idx) => (
+                    <li key={idx} className="flex items-start gap-2">
+                      <span
+                        className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: theme.primaryColor }}
+                      />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -251,7 +319,7 @@ export function ProductForm({
           <div className="flex items-center gap-3 mb-4">
             <span
               className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: theme.accentColor }}
+              style={{ color: theme.primaryColor }}
             >
               Atributos de {theme.label}
             </span>
@@ -277,7 +345,7 @@ export function ProductForm({
                           className={`radio-option ${selected ? "selected" : ""}`}
                         >
                           <span className="radio-dot" />
-                          {opt}
+                          {formatOptionLabel(opt)}
                         </button>
                       );
                     })}
@@ -288,7 +356,7 @@ export function ProductForm({
                   <button
                     type="button"
                     onClick={() => handleAttributeChange(field.name, !attributes[field.name])}
-                    className="flex items-center gap-3"
+                    className="flex items-center gap-3 cursor-pointer"
                   >
                     <span className={`toggle-switch ${attributes[field.name] ? "on" : ""}`}>
                       <span className="toggle-knob" />
@@ -309,7 +377,7 @@ export function ProductForm({
                     <option value="">Seleccionar...</option>
                     {field.options.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {formatOptionLabel(opt)}
                       </option>
                     ))}
                   </select>
@@ -347,7 +415,7 @@ export function ProductForm({
           <div className="flex items-center gap-3 mb-4">
             <span
               className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: theme.accentColor }}
+              style={{ color: theme.primaryColor }}
             >
               Imágenes (hasta 3)
             </span>
@@ -365,14 +433,14 @@ export function ProductForm({
                   </span>
 
                   {preview ? (
-                    <div className="relative group">
+                    <div className="relative group rounded-xl bg-slate-50 border border-slate-200 overflow-hidden">
                       <img
                         src={preview}
                         alt={SLOT_LABELS[order]}
-                        className="w-full aspect-square object-contain rounded-xl border border-[var(--panel-border)]"
+                        className="w-full aspect-square object-contain p-2"
                       />
-                      <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl flex items-center justify-center gap-2">
-                        <label className="px-3 py-1.5 rounded-lg bg-white/10 text-white text-xs cursor-pointer hover:bg-white/20">
+                      <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl flex items-center justify-center gap-2">
+                        <label className="px-3 py-1.5 rounded-lg bg-white text-slate-900 font-semibold text-xs cursor-pointer hover:bg-slate-100">
                           Cambiar
                           <input
                             type="file"
@@ -384,23 +452,23 @@ export function ProductForm({
                         <button
                           type="button"
                           onClick={() => handleClearSlot(order)}
-                          className="px-3 py-1.5 rounded-lg bg-red-500/30 text-white text-xs hover:bg-red-500/50"
+                          className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold text-xs hover:bg-red-500 cursor-pointer"
                         >
                           Quitar
                         </button>
                       </div>
                       {hasFile && (
-                        <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-emerald-500/80 text-white text-[10px] font-bold">
+                        <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold shadow-sm">
                           Nuevo
                         </span>
                       )}
                     </div>
                   ) : (
                     <label className="block cursor-pointer">
-                      <div className="w-full aspect-square rounded-xl border-2 border-dashed border-[var(--panel-border)] hover:border-[var(--panel-primary)] flex flex-col items-center justify-center gap-2 text-center transition-colors">
-                        <theme.icons.upload className="w-6 h-6" style={{ color: theme.accentColor }} />
-                        <span className="text-[11px] font-medium">Subir WEBP</span>
-                        <span className="text-[10px] text-[var(--panel-muted)]">máx. 10 MB</span>
+                      <div className="w-full aspect-square rounded-xl bg-slate-50/80 border-2 border-dashed border-slate-300 hover:border-[var(--panel-primary)] hover:bg-sky-50/40 flex flex-col items-center justify-center gap-2 text-center transition-colors">
+                        <theme.icons.upload className="w-6 h-6" style={{ color: theme.primaryColor }} />
+                        <span className="text-[11px] font-semibold text-slate-700">Subir WEBP</span>
+                        <span className="text-[10px] text-slate-400">máx. 10 MB</span>
                       </div>
                       <input
                         type="file"
@@ -415,8 +483,8 @@ export function ProductForm({
             })}
           </div>
           <p className="text-[11px] text-[var(--panel-muted)] mt-2">
-            Solo aceptamos <strong>.webp</strong>. Convertí tu imagen en{" "}
-            <a href="https://cloudconvert.com/png-to-webp" target="_blank" rel="noreferrer" className="underline" style={{ color: theme.accentColor }}>
+            Solo aceptamos <strong>.webp</strong>. Convierte tu imagen en{" "}
+            <a href="https://cloudconvert.com/png-to-webp" target="_blank" rel="noreferrer" className="underline font-medium" style={{ color: theme.primaryColor }}>
               cloudconvert.com
             </a>.
           </p>

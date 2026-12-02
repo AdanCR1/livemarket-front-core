@@ -29,15 +29,18 @@ export function ThemeProvider({ niche, children }: ThemeProviderProps) {
         className="fixed inset-0 pointer-events-none z-0 overflow-hidden w-screen h-screen"
         aria-hidden="true"
       >
+        {/* 1. Imagen más oscura, nítida (sin blur) y con menos contraste para que los colores resalten */}
         <img
           src={theme.dashboardBgImage}
           alt=""
-          className="w-full h-full object-cover object-center min-w-full min-h-full opacity-55 filter blur-[1px] brightness-90 contrast-110"
+          className="w-full h-full object-cover object-center min-w-full min-h-full filter brightness-[0.5]"
         />
+
+        {/* 2. Gradientes con mayor claridad e intensidad (colores más vivos) */}
         <div
           className="absolute inset-0 w-full h-full"
           style={{
-            background: `radial-gradient(circle at 50% 50%, color-mix(in srgb, ${theme.primaryColor} 10%, transparent), var(--panel-bg) 75%)`,
+            background: `linear-gradient(180deg, rgba(253, 253, 253, 0.95) 15%, rgba(253, 253, 253, 0) 55%)`,
           }}
         />
       </div>

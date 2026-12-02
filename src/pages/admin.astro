@@ -1,0 +1,18 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { AdminDisputePanel } from '../components/admin/AdminDisputePanel';
+
+export const prerender = false;
+
+const session = Astro.locals.session;
+if (!session || session.role !== 'ADMIN') {
+  return new Response(null, { status: 404 });
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+
+<Layout title="Arbitraje y Custodia — ADMIN | MarketCloud" description="Resolución de disputas Escrow">
+  <main class="min-h-screen">
+    <AdminDisputePanel client:load adminEmail={session.email} />
+  </main>
+</Layout>

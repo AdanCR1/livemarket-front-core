@@ -211,7 +211,7 @@ export function DriverManager() {
                   placeholder="Ej: Carlos Mamani"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-black/30 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
+                  className="w-full px-3 py-2 rounded-lg bg-black/10 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
                 />
               </div>
 
@@ -223,7 +223,7 @@ export function DriverManager() {
                   placeholder="Ej: 71234567"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-black/30 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
+                  className="w-full px-3 py-2 rounded-lg bg-black/10 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
                 />
               </div>
 
@@ -236,7 +236,7 @@ export function DriverManager() {
                     placeholder="repartidor@tienda.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-black/30 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
+                    className="w-full px-3 py-2 rounded-lg bg-black/10 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
                   />
                 </div>
                 <div>
@@ -247,7 +247,7 @@ export function DriverManager() {
                     placeholder="Mínimo 6 caracteres"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-black/30 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
+                    className="w-full px-3 py-2 rounded-lg bg-black/10 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
                   />
                 </div>
               </div>
@@ -257,7 +257,7 @@ export function DriverManager() {
                 <select
                   value={vehicleType}
                   onChange={(e: any) => setVehicleType(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-black/30 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
+                  className="w-full px-3 py-2 rounded-lg bg-black/10 border border-[var(--panel-border)] text-xs text-[var(--panel-text)]"
                 >
                   <option value="MOTORCYCLE">Motocicleta</option>
                   <option value="BICYCLE">Bicicleta</option>
@@ -271,7 +271,7 @@ export function DriverManager() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-lg border border-[var(--panel-border)] text-xs text-[var(--panel-muted)] hover:text-white cursor-pointer"
+                  className="px-4 py-2 rounded-lg border border-[var(--panel-border)] text-xs text-[var(--panel-muted)] hover:text-black cursor-pointer"
                 >
                   Cancelar
                 </button>

@@ -31,3 +31,5 @@ scripts/
 test-results/
 
 tests/.wrangler/
+
+tests.wrangler/

@@ -9,7 +9,20 @@ import { PaymentQR } from "./PaymentQR";
 import type { PurchaseOrder } from "../../lib/types/commerce";
 import { buildMediaUrl } from "../../lib/constants";
 import type { ProductWithMedia } from "../../lib/types/types";
-import { FiX, FiCheck, FiShoppingBag, FiMapPin, FiPhone, FiUser } from "react-icons/fi";
+import {
+  FiX,
+  FiCheck,
+  FiShoppingBag,
+  FiMapPin,
+  FiPhone,
+  FiUser,
+  FiCalendar,
+  FiShield,
+  FiTruck,
+  FiSearch,
+  FiPackage,
+} from "react-icons/fi";
+import { DeliveryRoutePicker, type SelectedRouteData } from "./DeliveryRoutePicker";
 
 interface StoreCatalogProps {
   storeId: string;
@@ -26,16 +39,56 @@ function localDateTime(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
+const OPTION_DISPLAY_LABELS: Record<string, string> = {
+  new: "Nuevo (en caja)",
+  nuevo: "Nuevo (en caja)",
+  brand_new: "Nuevo (en caja)",
+  sealed: "Nuevo (sellado en caja)",
+  like_new: "Poco usado (seminuevo)",
+  open_box: "Poco usado (caja abierta)",
+  "open-box": "Poco usado (caja abierta)",
+  seminuevo: "Poco usado (seminuevo)",
+  semi_new: "Poco usado (seminuevo)",
+  refurbished: "Reacondicionado (verificado)",
+  reacondicionado: "Reacondicionado (verificado)",
+  used: "Usado (con detalles de uso)",
+  usado: "Usado (con detalles de uso)",
+  for_parts: "Para repuestos",
+};
+
+function formatAttributeValue(val: unknown): string {
+  if (typeof val === "boolean") return val ? "Sí" : "No";
+  const str = String(val ?? "").trim();
+  const key = str.toLowerCase().replace(/\s+/g, "_");
+  return OPTION_DISPLAY_LABELS[key] ?? str;
+}
+
+function parseDescriptionItems(description?: string | null): string[] {
+  if (!description) return [];
+  return description
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+    .filter(Boolean);
+}
+
 type SortOption = "recent" | "price-asc" | "price-desc" | "name";
 
-export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerAccess, loginUrl, productId, initialProducts }: StoreCatalogProps) {
+export function StoreCatalog({
+  storeId,
+  storeName,
+  isLive,
+  liveRequested,
+  buyerAccess,
+  loginUrl,
+  productId,
+  initialProducts,
+}: StoreCatalogProps) {
   const [liveError, setLiveError] = useState<string | null>(null);
   const [liveProducts, setLiveProducts] = useState<ProductWithMedia[]>([]);
   const [allProducts, setAllProducts] = useState<ProductWithMedia[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Estados del modal de producto seleccionado y checkout
   const openedFromLink = useRef(false);
   const [selectedProduct, setSelectedProduct] = useState<ProductWithMedia | null>(null);
   const [orderQuantity, setOrderQuantity] = useState(1);
@@ -47,21 +100,30 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
   const [orderFeedback, setOrderFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [payableOrder, setPayableOrder] = useState<PurchaseOrder | null>(null);
   const [pickupDeadline, setPickupDeadline] = useState("");
-  const [deliveryType,setDeliveryType]=useState<'PICKUP'|'DELIVERY'>('PICKUP');
-  const [deliveryAddress,setDeliveryAddress]=useState('');
-  const [deliveryAvailable,setDeliveryAvailable]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController();setDeliveryAvailable(false);setDeliveryType('PICKUP');
-    if(buyerAccess==='buyer')commerceFetch<{delivery_available:boolean}>(`/api/checkout?store_id=${storeId}`,{signal:controller.signal})
-      .then(data=>{if(!controller.signal.aborted)setDeliveryAvailable(data.delivery_available===true);}).catch(()=>{});
-    return()=>controller.abort();
-  },[storeId,buyerAccess]);
+  const [deliveryType, setDeliveryType] = useState<"PICKUP" | "DELIVERY">("PICKUP");
+  const [deliveryAddress, setDeliveryAddress] = useState("");
+  const [routeData, setRouteData] = useState<SelectedRouteData | null>(null);
+  const [deliveryAvailable, setDeliveryAvailable] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setDeliveryAvailable(false);
+    setDeliveryType("PICKUP");
+    if (buyerAccess === "buyer") {
+      commerceFetch<{ delivery_available: boolean }>(`/api/checkout?store_id=${storeId}`, { signal: controller.signal })
+        .then((data) => {
+          if (!controller.signal.aborted) setDeliveryAvailable(data.delivery_available === true);
+        })
+        .catch(() => {});
+    }
+    return () => controller.abort();
+  }, [storeId, buyerAccess]);
+
   const [storeCanSell, setStoreCanSell] = useState<boolean | null>(null);
   const [availabilityFailed, setAvailabilityFailed] = useState(false);
   const [availabilityAttempt, setAvailabilityAttempt] = useState(0);
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
 
-  // Filtros
   const [sortBy, setSortBy] = useState<SortOption>("recent");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -69,9 +131,15 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
   useEffect(() => {
     if (buyerAccess !== "buyer") return;
     const controller = new AbortController();
-    fetch('/api/profile/name', {credentials:'same-origin', cache:'no-store', signal:controller.signal})
-      .then(async res => {if (!res.ok) return null; const data = await res.json(); return data?.success ? data.data : null;})
-      .then(p => {if (!controller.signal.aborted && p?.full_name) setCustomerName(p.full_name);})
+    fetch("/api/profile/name", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data?.success ? data.data : null;
+      })
+      .then((p) => {
+        if (!controller.signal.aborted && p?.full_name) setCustomerName(p.full_name);
+      })
       .catch(() => {});
     return () => controller.abort();
   }, [buyerAccess]);
@@ -114,9 +182,11 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
     if (catalogResult.error) {
       setError(catalogResult.error);
     } else {
-      const products = (catalogResult.data ?? []).filter(product => product.business_model === "tecnologia" && product.store_id === storeId);
+      const products = (catalogResult.data ?? []).filter(
+        (product) => product.business_model === "tecnologia" && product.store_id === storeId
+      );
       setAllProducts(products);
-      const target = products.find(product => product.id === productId);
+      const target = products.find((product) => product.id === productId);
       if (target && !openedFromLink.current) {
         openedFromLink.current = true;
         openProductDetail(target);
@@ -124,7 +194,7 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
     }
 
     setLiveError(liveResult.error);
-    setLiveProducts((liveResult.data ?? []).filter(product => product.business_model === "tecnologia"));
+    setLiveProducts((liveResult.data ?? []).filter((product) => product.business_model === "tecnologia"));
     setLoading(false);
   }
 
@@ -175,38 +245,86 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
   function openProductDetail(product: ProductWithMedia) {
     setSelectedProduct(product);
     setOrderQuantity(1);
-    setDeliveryType('PICKUP');setDeliveryAddress('');
+    setDeliveryType("PICKUP");
+    setDeliveryAddress("");
+    setRouteData(null);
     setOrderFeedback(null);
     setRequestKey(crypto.randomUUID());
-    const twoDays=new Date(Date.now()+48*60*60*1000);
+    const twoDays = new Date(Date.now() + 48 * 60 * 60 * 1000);
     setPickupDeadline(localDateTime(twoDays));
   }
 
   async function handleCreateOrder(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedProduct || submittingOrder.current) return;
-    if(storeCanSell!==true || buyerAccess !== "buyer"){setOrderFeedback({type:'error',message:'Compra no disponible'});return;}
-    if(deliveryType==='PICKUP'&&!pickupDeadline){setOrderFeedback({type:'error',message:'Selecciona fecha límite de recogida'});return;}
+    if (storeCanSell !== true || buyerAccess !== "buyer") {
+      setOrderFeedback({ type: "error", message: "Compra no disponible" });
+      return;
+    }
+    if (deliveryType === "PICKUP") {
+      const parsed = Date.parse(pickupDeadline);
+      if (!pickupDeadline || !Number.isFinite(parsed)) {
+        setOrderFeedback({ type: "error", message: "Selecciona una fecha límite de recogida válida" });
+        return;
+      }
+      if (parsed < Date.now() + 86400000 - 60000 || parsed > Date.now() + 7 * 86400000 + 60000) {
+        setOrderFeedback({ type: "error", message: "La fecha límite debe estar entre 1 y 7 días desde hoy" });
+        return;
+      }
+    }
+    if (deliveryType === "DELIVERY" && !routeData) {
+      setOrderFeedback({ type: "error", message: "Fija tu punto de destino en el mapa antes de continuar" });
+      return;
+    }
     if (!customerName.trim()) {
       setOrderFeedback({ type: "error", message: "Completa tu nombre en el perfil antes de comprar." });
       return;
     }
+
     submittingOrder.current = true;
-    setIsSubmittingOrder(true); setOrderFeedback(null);
+    setIsSubmittingOrder(true);
+    setOrderFeedback(null);
+
     try {
       const notes = [
-        customerContact.trim() && `Teléfono: ${customerContact.trim().slice(0,40)}`,
-        orderNotes.trim().slice(0,250),
-      ].filter(Boolean).join(" · ");
-      const order = deliveryType==='PICKUP'
-        ? await createPickupOrder(storeId,selectedProduct.id,orderQuantity,notes,requestKey,new Date(pickupDeadline).toISOString())
-        : await commerceFetch<PurchaseOrder>('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':requestKey},
-          body:JSON.stringify({store_id:storeId,delivery_type:'DELIVERY',delivery_address:deliveryAddress,items:[{product_id:selectedProduct.id,quantity:orderQuantity}],notes})});
+        customerContact.trim() && `Teléfono: ${customerContact.trim().slice(0, 40)}`,
+        orderNotes.trim().slice(0, 250),
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      const order =
+        deliveryType === "PICKUP"
+          ? await createPickupOrder(
+              storeId,
+              selectedProduct.id,
+              orderQuantity,
+              notes,
+              requestKey,
+              new Date(pickupDeadline).toISOString()
+            )
+          : await commerceFetch<PurchaseOrder>("/api/checkout", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
+              body: JSON.stringify({
+                store_id: storeId,
+                delivery_type: "DELIVERY",
+                delivery_address: deliveryAddress,
+                dropoff_lat: routeData!.lat,
+                dropoff_lng: routeData!.lng,
+                route_geojson: routeData!.routeGeoJson,
+                items: [{ product_id: selectedProduct.id, quantity: orderQuantity }],
+                notes,
+              }),
+            });
+
       setPayableOrder(order);
-      setOrderFeedback({type:'success',message:'Pedido registrado. Escanea el QR para pagar.'});
-      // El inventario se reserva en MS2 por MS4. No descontamos stock localmente.
-    } catch(err) {
-      setOrderFeedback({type:'error',message:err instanceof Error ? err.message : 'No se pudo crear el pedido'});
+      setOrderFeedback({ type: "success", message: "Pedido registrado. Escanea el QR para pagar." });
+    } catch (err) {
+      setOrderFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "No se pudo crear el pedido",
+      });
     } finally {
       submittingOrder.current = false;
       setIsSubmittingOrder(false);
@@ -228,15 +346,27 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
     <ErrorBoundary>
       <div className="space-y-8">
         {/* ═══════ SECCIÓN LIVE ═══════ */}
-        {liveRequested && !isLive && <p role="status">Esta tienda no está transmitiendo ahora.</p>}
-        {isLive && liveError && <p role="alert">No se pudieron cargar los productos fijados.</p>}
-        {isLive && !liveError && liveProducts.length === 0 && <p role="status">No hay productos fijados para este Live.</p>}
+        {liveRequested && !isLive && (
+          <p role="status" className="text-sm text-slate-600">
+            Esta tienda no está transmitiendo ahora.
+          </p>
+        )}
+        {isLive && liveError && (
+          <p role="alert" className="text-sm text-red-600">
+            No se pudieron cargar los productos fijados.
+          </p>
+        )}
+        {isLive && !liveError && liveProducts.length === 0 && (
+          <p role="status" className="text-sm text-slate-600">
+            No hay productos fijados para este Live.
+          </p>
+        )}
         {isLive && liveProducts.length > 0 && (
           <section className="animate-fade-in">
             <div className="flex items-center gap-3 mb-5">
               <LiveBadge size="md" />
-              <h2 className="text-lg font-bold text-market-white">Productos en vivo</h2>
-              <span className="text-xs text-market-muted">({liveProducts.length} disponibles)</span>
+              <h2 className="text-lg font-bold text-slate-900">Productos en vivo</h2>
+              <span className="text-xs text-slate-500">({liveProducts.length} disponibles)</span>
             </div>
 
             <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-thin">
@@ -254,24 +384,25 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
 
         {/* ═══════ CATÁLOGO COMPLETO ═══════ */}
         <section className="animate-slide-up">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <h2 className="text-lg font-bold text-market-white flex items-center gap-2">
-              📦 Catálogo Completo
-              <span className="text-xs font-normal text-market-muted">
-                ({filteredProducts.length} producto{filteredProducts.length !== 1 ? "s" : ""})
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
+            <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+              Catálogo Completo
+              <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 px-2.5 py-0.5 rounded-full">
+                {filteredProducts.length} producto{filteredProducts.length !== 1 ? "s" : ""}
               </span>
             </h2>
           </div>
 
           {/* Filtros */}
           <div className="flex flex-wrap gap-3 mb-6">
-            <div className="flex-1 min-w-[200px]">
+            <div className="relative flex-1 min-w-[200px]">
+              <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar productos..."
-                className="w-full rounded-xl bg-market-darker border border-market-border/50 px-4 py-2.5 text-sm text-market-white placeholder:text-market-muted/50 focus:outline-none focus:ring-2 focus:ring-theme-primary/30"
+                className="w-full rounded-xl bg-white border border-slate-200 pl-10 pr-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-xs focus:outline-none focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/20"
               />
             </div>
 
@@ -279,7 +410,7 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="rounded-xl bg-market-darker border border-market-border/50 px-4 py-2.5 text-sm text-market-white cursor-pointer"
+                className="rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-sm text-slate-800 shadow-xs cursor-pointer focus:outline-none focus:border-theme-primary"
               >
                 <option value="">Todas las categorías</option>
                 {categories.map((cat) => (
@@ -293,7 +424,7 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="rounded-xl bg-market-darker border border-market-border/50 px-4 py-2.5 text-sm text-market-white cursor-pointer"
+              className="rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-sm text-slate-800 shadow-xs cursor-pointer focus:outline-none focus:border-theme-primary"
             >
               <option value="recent">Más recientes</option>
               <option value="price-asc">Precio: menor a mayor</option>
@@ -304,12 +435,12 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
 
           {/* Grilla */}
           {filteredProducts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 animate-fade-in">
-              <div className="text-4xl mb-4">📭</div>
-              <h3 className="text-base font-semibold text-market-white mb-1">
+            <div className="flex flex-col items-center justify-center py-16 rounded-2xl bg-white/80 border border-slate-200/80 animate-fade-in">
+              <FiPackage className="w-10 h-10 text-slate-300 mb-3" />
+              <h3 className="text-base font-semibold text-slate-800 mb-1">
                 {allProducts.length === 0 ? "Esta tienda no tiene productos aún" : "Sin resultados"}
               </h3>
-              <p className="text-sm text-market-muted">
+              <p className="text-sm text-slate-500">
                 {allProducts.length === 0 ? "El catálogo estará disponible pronto." : "Intenta con otros filtros."}
               </p>
             </div>
@@ -328,13 +459,19 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
 
         {/* ═══════ MODAL DETALLE DE PRODUCTO Y CHECKOUT B2C ═══════ */}
         {payableOrder && (
-          <PaymentQR order={payableOrder} onClose={() => {
-            setPayableOrder(null); setSelectedProduct(null); void loadCatalog();
-          }} />
+          <PaymentQR
+            order={payableOrder}
+            onClose={() => {
+              setPayableOrder(null);
+              setSelectedProduct(null);
+              void loadCatalog();
+            }}
+          />
         )}
         {selectedProduct && (
           <ProductDetailModal
             product={selectedProduct}
+            storeName={storeName}
             onClose={() => setSelectedProduct(null)}
             orderQuantity={orderQuantity}
             setOrderQuantity={setOrderQuantity}
@@ -352,8 +489,14 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
             availabilityFailed={availabilityFailed}
             retryAvailability={() => setAvailabilityAttempt((attempt) => attempt + 1)}
             pickupDeadline={pickupDeadline}
-            deliveryType={deliveryType} setDeliveryType={setDeliveryType} deliveryAddress={deliveryAddress} setDeliveryAddress={setDeliveryAddress} deliveryAvailable={deliveryAvailable}
             setPickupDeadline={setPickupDeadline}
+            deliveryType={deliveryType}
+            setDeliveryType={setDeliveryType}
+            deliveryAddress={deliveryAddress}
+            setDeliveryAddress={setDeliveryAddress}
+            deliveryAvailable={deliveryAvailable}
+            routeData={routeData}
+            setRouteData={setRouteData}
           />
         )}
       </div>
@@ -365,6 +508,7 @@ export function StoreCatalog({ storeId, storeName, isLive, liveRequested, buyerA
 
 interface ProductDetailModalProps {
   product: ProductWithMedia;
+  storeName: string;
   onClose: () => void;
   orderQuantity: number;
   setOrderQuantity: (n: number) => void;
@@ -376,19 +520,25 @@ interface ProductDetailModalProps {
   onSubmitOrder: (e: React.FormEvent) => void;
   isSubmitting: boolean;
   feedback: { type: "success" | "error"; message: string } | null;
-  storeCanSell:boolean|null;
+  storeCanSell: boolean | null;
   buyerAccess: StoreCatalogProps["buyerAccess"];
   loginUrl: string;
   availabilityFailed: boolean;
   retryAvailability: () => void;
-  pickupDeadline:string;
-  deliveryType:'PICKUP'|'DELIVERY';setDeliveryType:(value:'PICKUP'|'DELIVERY')=>void;
-  deliveryAddress:string;setDeliveryAddress:(value:string)=>void;deliveryAvailable:boolean;
-  setPickupDeadline:(v:string)=>void;
+  pickupDeadline: string;
+  setPickupDeadline: (v: string) => void;
+  deliveryType: "PICKUP" | "DELIVERY";
+  setDeliveryType: (value: "PICKUP" | "DELIVERY") => void;
+  deliveryAddress: string;
+  setDeliveryAddress: (value: string) => void;
+  deliveryAvailable: boolean;
+  routeData: SelectedRouteData | null;
+  setRouteData: (data: SelectedRouteData) => void;
 }
 
 function ProductDetailModal({
   product,
+  storeName,
   onClose,
   orderQuantity,
   setOrderQuantity,
@@ -406,10 +556,15 @@ function ProductDetailModal({
   availabilityFailed,
   retryAvailability,
   pickupDeadline,
-  deliveryType,setDeliveryType,deliveryAddress,setDeliveryAddress,deliveryAvailable,
   setPickupDeadline,
+  deliveryType,
+  setDeliveryType,
+  deliveryAddress,
+  setDeliveryAddress,
+  deliveryAvailable,
+  routeData,
+  setRouteData,
 }: ProductDetailModalProps) {
-  // Solo consideramos las imágenes que realmente existan y estén cargadas
   const rawMedia = (product as any).media ?? (product as any).product_media ?? [];
   const validMedia = Array.isArray(rawMedia)
     ? [...rawMedia].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
@@ -417,9 +572,20 @@ function ProductDetailModal({
 
   const [activeImageIndex, setActiveImageIndex] = useState(0);
 
-  const activeImageUrl = validMedia.length > 0 && validMedia[activeImageIndex]?.url
-    ? buildMediaUrl(validMedia[activeImageIndex].url)
-    : undefined;
+  const { minPickupStr, maxPickupStr } = useMemo(() => {
+    const now = Date.now();
+    return {
+      minPickupStr: localDateTime(new Date(Math.ceil((now + 86400000) / 60000) * 60000)),
+      maxPickupStr: localDateTime(new Date(now + 7 * 86400000)),
+    };
+  }, [product.id]);
+
+  const descriptionItems = useMemo(() => parseDescriptionItems(product.description), [product.description]);
+
+  const activeImageUrl =
+    validMedia.length > 0 && validMedia[activeImageIndex]?.url
+      ? buildMediaUrl(validMedia[activeImageIndex].url)
+      : undefined;
 
   const formattedPrice = `Bs ${new Intl.NumberFormat("es-BO", {
     minimumFractionDigits: product.price % 1 === 0 ? 0 : 2,
@@ -431,21 +597,39 @@ function ProductDetailModal({
     maximumFractionDigits: 2,
   }).format(product.price * orderQuantity)}`;
 
+  function applyQuickDays(days: number) {
+    const target = new Date(Date.now() + days * 86400000 + 60000);
+    setPickupDeadline(localDateTime(target));
+  }
+
   return (
-    <div role="dialog" aria-modal="true" aria-label={product.name} className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-fade-in">
-      <div className="bg-market-card border border-market-border/60 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl relative">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={product.name}
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white border border-slate-200 rounded-3xl max-w-5xl w-full max-h-[92vh] overflow-y-auto shadow-2xl relative text-slate-900"
+      >
+        {/* Franja superior decorativa */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-theme-primary  to-theme-accent sticky top-0 z-20" />
+
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 z-10 p-2 rounded-full bg-black/40 text-market-muted hover:text-white transition-colors cursor-pointer"
+          aria-label="Cerrar detalle"
+          className="absolute top-4 right-4 z-20 p-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors cursor-pointer shadow-xs"
         >
           <FiX className="w-5 h-5" />
         </button>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6 md:p-8">
-          {/* Columna Izquierda: Galería dinámica */}
-          <div className="space-y-4">
-            <div className="relative aspect-square rounded-xl overflow-hidden bg-market-darker border border-market-border/40">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 p-5 sm:p-7 md:p-8">
+          {/* Columna Izquierda: Galería + Especificaciones */}
+          <div className="lg:col-span-5 space-y-4">
+            <div className="relative aspect-square rounded-2xl overflow-hidden bg-gradient-to-br from-slate-50 via-white to-sky-50/70 border border-slate-200/80 p-4 flex items-center justify-center">
               <FallbackImage
                 src={activeImageUrl}
                 alt={product.name}
@@ -453,15 +637,20 @@ function ProductDetailModal({
                 className="w-full h-full object-contain"
               />
               {product.stock <= 5 && (
-                <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-amber-500/20 border border-amber-400/40 text-amber-300">
+                <span
+                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide shadow-sm ${
+                    product.stock === 0
+                      ? "bg-red-50 border border-red-200 text-red-700"
+                      : "bg-amber-50 border border-amber-300 text-amber-800"
+                  }`}
+                >
                   {product.stock === 0 ? "Agotado" : `Últimas ${product.stock} und.`}
                 </span>
               )}
             </div>
 
-            {/* Miniaturas: Solo se renderizan si el producto tiene más de 1 imagen */}
             {validMedia.length > 1 && (
-              <div className="flex gap-2.5 overflow-x-auto pb-2">
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
                 {validMedia.map((m: any, idx: number) => {
                   const thumbUrl = buildMediaUrl(m.url);
                   return (
@@ -469,10 +658,11 @@ function ProductDetailModal({
                       key={m.id || idx}
                       type="button"
                       onClick={() => setActiveImageIndex(idx)}
-                      className={`relative w-16 h-16 rounded-lg overflow-hidden border-2 transition-all shrink-0 cursor-pointer ${activeImageIndex === idx
-                          ? "border-theme-primary scale-105"
-                          : "border-market-border/40 opacity-70 hover:opacity-100"
-                        }`}
+                      className={`relative w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border-2 p-1 transition-all shrink-0 cursor-pointer ${
+                        activeImageIndex === idx
+                          ? "border-theme-primary ring-2 ring-theme-primary/20 scale-105"
+                          : "border-slate-200 opacity-75 hover:opacity-100"
+                      }`}
                     >
                       <FallbackImage
                         src={thumbUrl}
@@ -486,18 +676,23 @@ function ProductDetailModal({
               </div>
             )}
 
-            {/* Atributos del nicho */}
             {product.attributes && Object.keys(product.attributes).length > 0 && (
-              <div className="p-4 rounded-xl bg-market-darker/60 border border-market-border/30 space-y-2">
-                <span className="text-xs font-semibold text-theme-primary uppercase tracking-wider block">
-                  Detalles del producto
+              <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3">
+                <span className="text-[11px] font-bold text-theme-primary uppercase tracking-wider flex items-center gap-1.5">
+                  <FiPackage className="w-3.5 h-3.5" />
+                  Especificaciones técnicas
                 </span>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-2 gap-2.5">
                   {Object.entries(product.attributes).map(([k, v]) => (
-                    <div key={k} className="flex flex-col">
-                      <span className="text-market-muted capitalize">{k.replace(/_/g, " ")}:</span>
-                      <span className="text-market-white font-medium">
-                        {typeof v === "boolean" ? (v ? "Sí" : "No") : String(v)}
+                    <div
+                      key={k}
+                      className="rounded-xl bg-white border border-slate-200/70 px-3 py-2 flex flex-col"
+                    >
+                      <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        {k.replace(/_/g, " ")}
+                      </span>
+                      <span className="text-xs text-slate-800 font-semibold mt-0.5">
+                        {formatAttributeValue(v)}
                       </span>
                     </div>
                   ))}
@@ -506,149 +701,297 @@ function ProductDetailModal({
             )}
           </div>
 
-          {/* Columna Derecha: Información y Formulario de Reserva */}
-          <div className="flex flex-col justify-between space-y-6">
-            <div>
-              <h2 className="text-2xl font-bold text-market-white">{product.name}</h2>
-              <div className="mt-2 flex items-baseline gap-3">
-                <span className="text-2xl font-bold text-theme-primary">{formattedPrice}</span>
-                <span className="text-xs text-market-muted">
-                  Stock disponible: <strong className="text-market-white">{product.stock}</strong>
+          {/* Columna Derecha: Info + Descripción en lista + Checkout */}
+          <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
+            <div className="space-y-4">
+              {/* Badges de contexto */}
+              <div className="flex flex-wrap items-center gap-2 pr-8">
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-50 border border-sky-200 text-sky-700">
+                  {storeName}
+                </span>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                    product.stock === 0
+                      ? "bg-red-50 border-red-200 text-red-700"
+                      : product.stock <= 5
+                        ? "bg-amber-50 border-amber-200 text-amber-800"
+                        : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                  }`}
+                >
+                  {product.stock === 0
+                    ? "Sin stock"
+                    : product.stock <= 5
+                      ? `Solo ${product.stock} disponibles`
+                      : `${product.stock} en stock`}
+                </span>
+                <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 border border-slate-200 text-slate-700 inline-flex items-center gap-1">
+                  <FiShield className="w-3 h-3 text-theme-primary" /> Compra protegida Escrow
                 </span>
               </div>
-              {product.description && (
-                <p className="text-sm text-market-muted mt-3 leading-relaxed">{product.description}</p>
+
+              <div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
+                  {product.name}
+                </h2>
+                <div className="mt-3 flex items-baseline gap-3">
+                  <span className="text-3xl font-extrabold text-theme-primary tracking-tight">
+                    {formattedPrice}
+                  </span>
+                  <span className="text-xs text-slate-500">Pago seguro vía QR</span>
+                </div>
+              </div>
+
+              {descriptionItems.length > 0 && (
+                <div className="rounded-2xl bg-slate-50/80 border border-slate-200/80 p-4 space-y-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                    Características destacadas
+                  </span>
+                  {descriptionItems.length > 1 ? (
+                    <ul className="space-y-1.5 text-sm text-slate-700">
+                      {descriptionItems.map((line, idx) => (
+                        <li key={idx} className="flex items-start gap-2.5">
+                          <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#38bdf8] shrink-0" />
+                          <span className="leading-relaxed">{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-slate-700 leading-relaxed">{descriptionItems[0]}</p>
+                  )}
+                </div>
               )}
             </div>
 
             {/* Formulario de Checkout / Pedido */}
-            <form onSubmit={onSubmitOrder} className="space-y-4 pt-4 border-t border-market-border/40">
-              <span className="text-xs font-bold text-market-white uppercase tracking-wider block flex items-center gap-2">
-                <FiShoppingBag className="w-4 h-4 text-theme-primary" />
-                Compra con recogida en tienda
-              </span>
+            <form
+              onSubmit={onSubmitOrder}
+              className="rounded-2xl bg-slate-50/90 border border-slate-200 p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
+                  <FiShoppingBag className="w-4 h-4 text-theme-primary" />
+                  Configurar pedido
+                </span>
+                {storeCanSell === true && buyerAccess === "buyer" && (
+                  <span className="text-xs text-slate-500">
+                    Total: <strong className="text-theme-primary text-sm">{totalOrderPrice}</strong>
+                  </span>
+                )}
+              </div>
 
               {feedback && (
                 <div
-                  className={`p-3 rounded-lg text-xs font-medium ${feedback.type === "success"
-                      ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
-                      : "bg-red-500/15 border border-red-500/30 text-red-300"
-                    }`}
+                  className={`p-3 rounded-xl text-xs font-medium border ${
+                    feedback.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-red-50 border-red-200 text-red-700"
+                  }`}
                 >
                   {feedback.message}
                 </div>
               )}
 
-              {storeCanSell === true && buyerAccess === "buyer" && <>
-              {/* Cantidad */}
-              <div>
-                <label className="block text-[11px] font-semibold text-market-muted uppercase mb-1">
-                  Cantidad a pedir
-                </label>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
-                    disabled={orderQuantity <= 1 || product.stock === 0}
-                    className="w-8 h-8 rounded-lg bg-market-darker border border-market-border/60 text-market-white flex items-center justify-center font-bold cursor-pointer disabled:opacity-40"
-                  >
-                    -
-                  </button>
-                  <span className="text-base font-bold text-market-white">{orderQuantity}</span>
-                  <button
-                    type="button"
-                    onClick={() => setOrderQuantity(Math.min(product.stock, orderQuantity + 1))}
-                    disabled={orderQuantity >= product.stock || product.stock === 0}
-                    className="w-8 h-8 rounded-lg bg-market-darker border border-market-border/60 text-market-white flex items-center justify-center font-bold cursor-pointer disabled:opacity-40"
-                  >
-                    +
-                  </button>
-                  <span className="text-xs text-market-muted ml-auto">
-                    Estimado: <strong className="text-theme-primary">{totalOrderPrice}</strong>
-                  </span>
-                </div>
-              </div>
+              {storeCanSell === true && buyerAccess === "buyer" && (
+                <>
+                  {/* Selector visual de modalidad */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDeliveryType("PICKUP")}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        deliveryType === "PICKUP"
+                          ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs"
+                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                      }`}
+                    >
+                      <FiMapPin className="w-4 h-4" />
+                      <span>Recoger en tienda</span>
+                    </button>
 
-              {/* Datos de contacto */}
-              <div className="space-y-3">
-                <div>
+                    <button
+                      type="button"
+                      disabled={!deliveryAvailable}
+                      onClick={() => setDeliveryType("DELIVERY")}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                        !deliveryAvailable
+                          ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
+                          : deliveryType === "DELIVERY"
+                            ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs cursor-pointer"
+                            : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer"
+                      }`}
+                    >
+                      <FiTruck className="w-4 h-4" />
+                      <span>{deliveryAvailable ? "Envío a domicilio" : "Envío no disp."}</span>
+                    </button>
+                  </div>
+
+                  {/* Cantidad + Datos de contacto */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 flex items-center justify-between">
+                      <span className="text-[11px] font-semibold text-slate-500 uppercase">Cantidad</span>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setOrderQuantity(Math.max(1, orderQuantity - 1))}
+                          disabled={orderQuantity <= 1 || product.stock === 0}
+                          className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 flex items-center justify-center font-bold cursor-pointer disabled:opacity-40"
+                        >
+                          -
+                        </button>
+                        <span className="text-sm font-bold text-slate-900 min-w-[20px] text-center">
+                          {orderQuantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setOrderQuantity(Math.min(product.stock, orderQuantity + 1))}
+                          disabled={orderQuantity >= product.stock || product.stock === 0}
+                          className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-800 flex items-center justify-center font-bold cursor-pointer disabled:opacity-40"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <FiPhone className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="tel"
+                        placeholder="Teléfono (opcional)"
+                        value={customerContact}
+                        onChange={(e) => setCustomerContact(e.target.value)}
+                        className="w-full h-full bg-white border border-slate-200 rounded-xl pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/15"
+                      />
+                    </div>
+                  </div>
+
                   <div className="relative">
-                    <FiUser className="w-4 h-4 text-market-muted absolute left-3 top-3" />
+                    <FiUser className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       readOnly
                       placeholder="Nombre registrado en tu perfil"
                       value={customerName}
-                      className="w-full bg-market-darker border border-market-border/60 rounded-xl pl-9 pr-4 py-2 text-xs text-market-white placeholder:text-market-muted/50 focus:outline-none focus:border-theme-primary"
+                      className="w-full bg-slate-100/80 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-700 font-medium focus:outline-none"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <div className="relative">
-                    <FiPhone className="w-4 h-4 text-market-muted absolute left-3 top-3" />
-                    <input
-                      type="tel"
-                      placeholder="Teléfono de contacto (opcional)"
-                      value={customerContact}
-                      onChange={(e) => setCustomerContact(e.target.value)}
-                      className="w-full bg-market-darker border border-market-border/60 rounded-xl pl-9 pr-4 py-2 text-xs text-market-white placeholder:text-market-muted/50 focus:outline-none focus:border-theme-primary"
-                    />
-                  </div>
-                </div>
+                  {deliveryType === "DELIVERY" ? (
+                    <div className="space-y-2.5">
+                      <DeliveryRoutePicker value={routeData} onChange={setRouteData} />
+                      <label className="block text-xs font-medium text-slate-600">
+                        Referencia del domicilio (color de puerta, timbre, piso)
+                        <input
+                          type="text"
+                          required
+                          minLength={5}
+                          maxLength={500}
+                          value={deliveryAddress}
+                          onChange={(event) => setDeliveryAddress(event.target.value)}
+                          placeholder="Ej: Casa portón negro frente a la plaza, timbre 2"
+                          className="mt-1 block w-full rounded-xl bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 p-2.5 text-xs focus:outline-none focus:border-theme-primary focus:ring-2 focus:ring-theme-primary/15"
+                        />
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 rounded-xl bg-white border border-slate-200 p-3.5">
+                      <label
+                        htmlFor="pickupDeadline"
+                        className="text-xs font-semibold text-slate-700 flex items-center gap-1.5"
+                      >
+                        <FiCalendar className="w-3.5 h-3.5 text-theme-primary" />
+                        <span>Fecha límite de recogida (1 a 7 días)</span>
+                      </label>
 
-                <div>
-                  <div className="relative">
-                    <FiMapPin className="w-4 h-4 text-market-muted absolute left-3 top-3" />
-                    <select aria-label="Tipo de entrega" value={deliveryType} onChange={event=>setDeliveryType(event.target.value as 'PICKUP'|'DELIVERY')}
-                      className="w-full bg-market-darker border border-market-border/60 rounded-xl pl-9 pr-4 py-2 text-xs text-market-white">
-                      <option value="PICKUP">Recoger en tienda</option>
-                      <option value="DELIVERY" disabled={!deliveryAvailable}>Envío a domicilio{!deliveryAvailable?' — no disponible':''}</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { label: "Mañana (24h)", days: 1 },
+                          { label: "2 días", days: 2 },
+                          { label: "4 días", days: 4 },
+                          { label: "7 días", days: 7 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.days}
+                            type="button"
+                            onClick={() => applyQuickDays(preset.days)}
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-50 hover:bg-sky-50 border border-slate-200 hover:border-theme-primary text-slate-700 hover:text-theme-primary transition-colors cursor-pointer"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
 
-              {deliveryType==='DELIVERY'?<label className="block text-xs text-market-muted">Dirección de entrega
-                <textarea required minLength={10} maxLength={500} value={deliveryAddress} onChange={event=>setDeliveryAddress(event.target.value)}
-                  placeholder="Ciudad, calle, número y referencia" className="block w-full rounded-xl bg-market-darker border border-market-border/60 text-market-white p-3 text-sm" />
-              </label>:<div className="space-y-2">
-                <label htmlFor="pickupDeadline" className="block text-xs text-market-muted">Fecha límite de recogida (entre 1 y 7 días)</label>
-                <input id="pickupDeadline" type="datetime-local" required value={pickupDeadline}
-                  min={localDateTime(new Date(Math.ceil((Date.now() + 86400000) / 60000) * 60000))}
-                  max={localDateTime(new Date(Date.now() + 7 * 86400000))}
-                  onChange={e=>setPickupDeadline(e.target.value)}
-                  className="w-full rounded-xl bg-market-darker border border-market-border/60 text-market-white p-3 text-sm" />
-              </div>}
-              </>}
+                      <input
+                        id="pickupDeadline"
+                        type="datetime-local"
+                        required
+                        value={pickupDeadline}
+                        min={minPickupStr}
+                        max={maxPickupStr}
+                        style={{ colorScheme: "light" }}
+                        onChange={(e) => setPickupDeadline(e.target.value)}
+                        className="w-full rounded-xl bg-slate-50 border border-slate-200 text-slate-900 p-2.5 text-xs focus:outline-none focus:bg-white focus:border-theme-primary cursor-pointer"
+                      />
+                    </div>
+                  )}
+                </>
+              )}
+
               {storeCanSell !== true && (
-                <div className="space-y-2 text-xs text-amber-300" role="status">
-                  <p>{availabilityFailed ? "No pudimos verificar si la tienda acepta compras."
-                    : storeCanSell === false ? "Solo catálogo. Esta tienda no tiene un plan de ventas activo."
-                    : "Comprobando disponibilidad de compras…"}</p>
-                  {availabilityFailed && <button type="button" className="underline" onClick={retryAvailability}>Reintentar</button>}
+                <div
+                  className="space-y-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800"
+                  role="status"
+                >
+                  <p>
+                    {availabilityFailed
+                      ? "No pudimos verificar si la tienda acepta compras."
+                      : storeCanSell === false
+                        ? "Solo catálogo. Esta tienda no tiene un plan de ventas activo."
+                        : "Comprobando disponibilidad de compras…"}
+                  </p>
+                  {availabilityFailed && (
+                    <button type="button" className="underline font-semibold cursor-pointer" onClick={retryAvailability}>
+                      Reintentar
+                    </button>
+                  )}
                 </div>
               )}
-              {buyerAccess === "owner" && <a className="block text-xs underline" href="/planes">Gestionar plan de la tienda</a>}
-              {storeCanSell === true && buyerAccess === "guest" && <a className="block text-xs underline" href={loginUrl}>Iniciar sesión para comprar</a>}
-              {storeCanSell === true && buyerAccess === "restricted" && <p className="text-xs text-amber-300">Tu cuenta no puede crear pedidos.</p>}
+
+              {buyerAccess === "owner" && (
+                <a className="block text-xs font-semibold text-theme-primary underline" href="/planes">
+                  Gestionar plan de la tienda
+                </a>
+              )}
+              {storeCanSell === true && buyerAccess === "guest" && (
+                <a
+                  className="block w-full py-2.5 text-center rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-theme-primary hover:bg-sky-100 transition-colors"
+                  href={loginUrl}
+                >
+                  Iniciar sesión para comprar
+                </a>
+              )}
+              {storeCanSell === true && buyerAccess === "restricted" && (
+                <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
+                  Tu cuenta no puede crear pedidos.
+                </p>
+              )}
+
               {storeCanSell === true && buyerAccess === "buyer" && (
-              <button
-                type="submit"
-                disabled={isSubmitting || product.stock === 0 || storeCanSell!==true}
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-theme-primary to-theme-accent text-white font-bold text-sm shadow-lg hover:brightness-110 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 mt-4"
-              >
-                {isSubmitting ? (
-                  "Procesando pedido..."
-                ) : product.stock === 0 ? (
-                  "Producto Agotado"
-                ) : (
-                  <>
-                    <FiCheck className="w-4 h-4" />
-                    <span>Crear pedido y pagar</span>
-                  </>
-                )}
-              </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting || product.stock === 0 || storeCanSell !== true}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-theme-primary to-theme-accent text-white font-bold text-sm shadow-md shadow-sky-500/20 hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {isSubmitting ? (
+                    "Procesando pedido..."
+                  ) : product.stock === 0 ? (
+                    "Producto Agotado"
+                  ) : (
+                    <>
+                      <FiCheck className="w-4 h-4" />
+                      <span>Crear pedido y pagar ({totalOrderPrice})</span>
+                    </>
+                  )}
+                </button>
               )}
             </form>
           </div>
@@ -673,9 +1016,8 @@ export function ProductCard({ product, isLive = false, onClick, href }: ProductC
     ? [...rawList].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
     : [];
 
-  const imageUrl = sortedMedia.length > 0 && sortedMedia[0].url
-    ? buildMediaUrl(sortedMedia[0].url)
-    : undefined;
+  const imageUrl = sortedMedia.length > 0 && sortedMedia[0].url ? buildMediaUrl(sortedMedia[0].url) : undefined;
+  const descItems = parseDescriptionItems(product.description);
 
   const formattedPrice = `Bs ${new Intl.NumberFormat("es-BO", {
     minimumFractionDigits: product.price % 1 === 0 ? 0 : 2,
@@ -688,12 +1030,13 @@ export function ProductCard({ product, isLive = false, onClick, href }: ProductC
       href={href}
       type={href ? undefined : "button"}
       onClick={onClick}
-      className={`group relative flex flex-col overflow-hidden rounded-xl border text-left no-underline transition-all duration-300 cursor-pointer backdrop-blur-md ${isLive
-          ? "border-live-red/30 hover:border-live-red/60 bg-[var(--theme-surface-alt)]/70 shadow-lg shadow-live-red/5"
-          : "border-[var(--theme-primary)]/20 hover:border-[var(--theme-primary)]/60 bg-[var(--theme-surface-alt)]/70 hover:bg-[var(--theme-surface-alt)]/90 hover:-translate-y-1 shadow-md"
-        }`}
+      className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left no-underline transition-all duration-300 cursor-pointer bg-white ${
+        isLive
+          ? "border-red-200 hover:border-red-400 shadow-md shadow-red-500/5 min-w-[230px]"
+          : "border-slate-200/90 hover:border-theme-primary/60 hover:-translate-y-1 shadow-sm hover:shadow-xl hover:shadow-sky-900/5"
+      }`}
     >
-      <div className="relative h-44 overflow-hidden bg-black/35">
+      <div className="relative h-44 overflow-hidden bg-gradient-to-br from-slate-50 to-sky-50/40 border-b border-slate-100 p-3">
         <FallbackImage
           src={imageUrl}
           alt={product.name}
@@ -701,42 +1044,49 @@ export function ProductCard({ product, isLive = false, onClick, href }: ProductC
           className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
         />
         {isLive && (
-          <div className="absolute top-2 left-2">
-            <span className="px-2 py-0.5 rounded-full bg-live-red/20 border border-live-red/30 text-[9px] font-bold text-live-red uppercase tracking-wider">
+          <div className="absolute top-2.5 left-2.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-red-50/95 border border-red-200 text-[10px] font-bold text-red-600 uppercase tracking-wider shadow-xs">
               En vivo
             </span>
           </div>
         )}
         {product.stock <= 5 && product.stock > 0 && (
-          <div className="absolute bottom-2 right-2">
-            <span className="px-2 py-0.5 rounded-full bg-warning/20 border border-warning/30 text-[9px] font-bold text-warning uppercase">
+          <div className="absolute bottom-2.5 right-2.5">
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50/95 border border-amber-300 text-[10px] font-bold text-amber-800 uppercase shadow-xs">
               Últimas {product.stock} und.
             </span>
           </div>
         )}
         {product.stock === 0 && (
-          <div className="absolute inset-0 bg-black/60 flex items-center justify-center">
-            <span className="px-3 py-1 rounded-full bg-red-500/80 text-white font-bold text-xs uppercase tracking-wider">
+          <div className="absolute inset-0 bg-white/75 backdrop-blur-[1px] flex items-center justify-center">
+            <span className="px-3 py-1 rounded-full bg-red-600 text-white font-bold text-xs uppercase tracking-wider shadow-sm">
               Agotado
             </span>
           </div>
         )}
       </div>
 
-      <div className="flex-1 p-4 space-y-1.5">
-        <h4 className="text-sm font-semibold text-market-white line-clamp-2 group-hover:text-theme-primary transition-colors">
+      <div className="flex-1 p-4 space-y-2">
+        <h4 className="text-sm font-bold text-slate-900 line-clamp-2 group-hover:text-theme-primary transition-colors">
           {product.name}
         </h4>
-        {product.description && (
-          <p className="text-xs text-market-muted line-clamp-2 leading-relaxed">
-            {product.description}
-          </p>
-        )}
+        {descItems.length > 1 ? (
+          <ul className="space-y-1 text-xs text-slate-500">
+            {descItems.slice(0, 2).map((line, i) => (
+              <li key={i} className="flex items-start gap-1.5">
+                <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#38bdf8] shrink-0" />
+                <span className="line-clamp-1">{line}</span>
+              </li>
+            ))}
+          </ul>
+        ) : descItems.length === 1 ? (
+          <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{descItems[0]}</p>
+        ) : null}
       </div>
 
-      <div className="px-4 pb-4 flex items-center justify-between">
-        <span className="text-base font-bold text-theme-primary">{formattedPrice}</span>
-        <span className="text-[11px] text-theme-primary/80 font-semibold group-hover:underline">
+      <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between">
+        <span className="text-base font-extrabold text-theme-primary">{formattedPrice}</span>
+        <span className="text-[11px] text-theme-primary font-semibold group-hover:underline">
           Ver detalles →
         </span>
       </div>

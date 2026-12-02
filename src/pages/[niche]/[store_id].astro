@@ -1,7 +1,7 @@
 ---
 /**
  * Catálogo de la Tienda
- * Ruta: /[niche]/[store_id] (ej: /gastronomia/store-001)
+ * Ruta: /[niche]/[store_id]
  * SSR: esta página se renderiza dinámicamente porque los store_id son desconocidos en build time.
  */
 import NotFound from "../404.astro";
@@ -42,7 +42,7 @@ const storeName = store?.store_name ?? "Tienda";
 const logoUrl = store?.logo_url ? buildMediaUrl(store.logo_url) : undefined;
 ---
 
-{missing ? <NotFound /> : unavailable || !store ? <Layout title="Tienda no disponible"><main class="mx-auto max-w-7xl p-8"><p>No pudimos consultar la tienda.</p><a class="underline" href={Astro.url.pathname + Astro.url.search}>Reintentar</a></main></Layout> :
+{missing ? <NotFound /> : unavailable || !store ? <Layout title="Tienda no disponible"><main class="mx-auto max-w-7xl p-8"><p class="text-slate-700">No pudimos consultar la tienda.</p><a class="underline text-[#0284c7] font-semibold" href={Astro.url.pathname + Astro.url.search}>Reintentar</a></main></Layout> :
 <Layout
   title={storeName}
   description={`Catálogo de productos de ${storeName}. ${nicheConfig.description}`}
@@ -50,29 +50,22 @@ const logoUrl = store?.logo_url ? buildMediaUrl(store.logo_url) : undefined;
   activeNiche={nicheConfig.slug}
 >
   <main class="min-h-screen">
-    <!-- Header de la tienda -->
-    <section class="relative overflow-hidden border-b border-market-border/30">
-      <div
-        class="absolute inset-0 bg-gradient-to-br from-theme-primary/5 via-transparent to-transparent pointer-events-none"
-      >
-      </div>
-
-      <div
-        class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12"
-      >
+    <!-- Header de la tienda (Limpio sin gradiente) -->
+    <section class="border-b border-slate-200/90 bg-white/85 backdrop-blur-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 md:py-10">
         <!-- Breadcrumb -->
         <nav
-          class="flex items-center gap-2 text-sm text-market-muted mb-6 flex-wrap"
+          class="flex items-center gap-2 text-xs md:text-sm text-slate-500 mb-5 flex-wrap font-medium"
           aria-label="Navegación"
         >
           <a
             href="/"
-            class="hover:text-market-white transition-colors no-underline text-market-muted"
+            class="hover:text-[#0284c7] transition-colors no-underline text-slate-500"
           >
             Mercado
           </a>
           <svg
-            class="w-3.5 h-3.5 opacity-40 shrink-0"
+            class="w-3.5 h-3.5 text-slate-400 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -85,12 +78,12 @@ const logoUrl = store?.logo_url ? buildMediaUrl(store.logo_url) : undefined;
           </svg>
           <a
             href={`/${nicheConfig.slug}`}
-            class="hover:text-market-white transition-colors no-underline text-market-muted"
+            class="hover:text-[#0284c7] transition-colors no-underline text-slate-500"
           >
             {nicheConfig.label}
           </a>
           <svg
-            class="w-3.5 h-3.5 opacity-40 shrink-0"
+            class="w-3.5 h-3.5 text-slate-400 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"
@@ -101,16 +94,14 @@ const logoUrl = store?.logo_url ? buildMediaUrl(store.logo_url) : undefined;
               stroke-width="2"
               d="M9 5l7 7-7 7"></path>
           </svg>
-          <span class="text-theme-primary font-medium truncate"
-            >{storeName}</span
-          >
+          <span class="text-[#0284c7] font-semibold truncate">{storeName}</span>
         </nav>
 
         {
           store ? (
-            <div class="flex items-start gap-5 md:gap-6">
+            <div class="flex items-center gap-4 md:gap-6">
               {/* Logo de la tienda */}
-              <div class="w-16 h-16 md:w-20 md:h-20 rounded-2xl overflow-hidden border border-market-border/50 bg-market-card shrink-0">
+              <div class="w-16 h-16 md:w-20 md:h-20 rounded-2xl overflow-hidden border border-slate-200 bg-slate-950 p-1.5 shadow-sm shrink-0">
                 <FallbackImage
                   client:load
                   src={logoUrl}
@@ -123,18 +114,17 @@ const logoUrl = store?.logo_url ? buildMediaUrl(store.logo_url) : undefined;
               {/* Info de la tienda */}
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-3 flex-wrap">
-                  <h1 class="text-2xl md:text-3xl font-display font-bold text-market-white">
+                  <h1 class="text-2xl md:text-3xl font-display font-extrabold text-slate-900 tracking-tight">
                     {storeName}
                   </h1>
                   {store.is_live && <LiveBadge client:load size="md" />}
                 </div>
 
-                <div class="flex items-center gap-4 mt-2 text-sm text-market-muted flex-wrap">
-                  {/* Ubicación */}
+                <div class="flex items-center gap-2.5 mt-1.5 text-xs md:text-sm text-slate-600 flex-wrap">
                   {(store.city_name || store.local_address) && (
-                    <span class="flex items-center gap-1.5">
+                    <span class="inline-flex items-center gap-1.5 font-medium">
                       <svg
-                        class="w-3.5 h-3.5 opacity-60 shrink-0"
+                        class="w-4 h-4 text-[#0284c7] shrink-0"
                         fill="none"
                         stroke="currentColor"
                         viewBox="0 0 24 24"
@@ -153,15 +143,14 @@ const logoUrl = store?.logo_url ? buildMediaUrl(store.logo_url) : undefined;
                         />
                       </svg>
                       {store.city_name}
-                      {store.department_name
-                        ? `, ${store.department_name}`
-                        : ""}
+                      {store.department_name ? `, ${store.department_name}` : ""}
                     </span>
                   )}
                   {store.local_address && (
-                    <span class="text-market-muted/50 hidden md:inline">
-                      {store.local_address}
-                    </span>
+                    <>
+                      <span class="text-slate-300 hidden sm:inline">•</span>
+                      <span class="text-slate-500">{store.local_address}</span>
+                    </>
                   )}
                 </div>
               </div>

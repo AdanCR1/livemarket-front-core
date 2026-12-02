@@ -1,27 +1,88 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import { FiInfo, FiX } from "react-icons/fi";
+export const prerender = false;
 
+import Layout from "../layouts/Layout.astro";
+import {
+  StoreService,
+  InventoryService,
+  SUCRE_CITY_ID,
+} from "../lib/types/services";
 import {
   FiSearch,
   FiArrowRight,
   FiShoppingBag,
   FiTruck,
   FiShield,
-  FiStar,
   FiTrendingUp,
   FiCheckCircle,
-  FiUsers,
   FiSmartphone,
   FiMonitor,
   FiTablet,
   FiCpu,
+  FiLock,
+  FiMapPin,
+  FiMessageSquare,
+  FiRadio,
+  FiCreditCard,
+  FiLayers,
 } from "react-icons/fi";
 
 // ============================================
-// CONFIGURACIÓN DE CATEGORÍAS (NICHOS)
+// MÉTRICAS REALES (SIN TOCAR DB NI MS)
 // ============================================
-// Para agregar/quitar categorías solo edita este arreglo.
-// Las imágenes son de Unsplash (licencia gratuita, sin atribución requerida).
+let realStoresCount = 0;
+let realLiveCount = 0;
+let realProductsCount = 0;
+
+try {
+  const storesRes = await StoreService.getStoresByNiche("tecnologia");
+  const sucreStores = (storesRes.data ?? []).filter(
+    (s) => s.business_model === "tecnologia" && s.city_id === SUCRE_CITY_ID,
+  );
+  realStoresCount = sucreStores.length;
+  realLiveCount = sucreStores.filter((s) => s.is_live === true).length;
+
+  if (sucreStores.length > 0) {
+    const catalogs = await Promise.allSettled(
+      sucreStores
+        .slice(0, 20)
+        .map((s) => InventoryService.getProductsByStore(s.profile_id)),
+    );
+    for (const res of catalogs) {
+      if (res.status === "fulfilled" && Array.isArray(res.value.data)) {
+        realProductsCount += res.value.data.filter(
+          (p) => p.business_model === "tecnologia" && p.stock > 0,
+        ).length;
+      }
+    }
+  }
+} catch {
+  // Si hay latencia de red, la portada carga con valores seguros sin bloquearse
+}
+
+const heroStats = [
+  {
+    value: realProductsCount > 0 ? String(realProductsCount) : "—",
+    label: "Productos en stock",
+  },
+  {
+    value: realStoresCount > 0 ? String(realStoresCount) : "—",
+    label: "Tiendas en Sucre",
+  },
+  {
+    value: realLiveCount > 0 ? `${realLiveCount} Live` : "24/7",
+    label: realLiveCount > 0 ? "Transmitiendo ahora" : "Catálogo activo",
+  },
+  {
+    value: "100%",
+    label: "Custodia Escrow",
+  },
+];
+
+// ============================================
+// CATEGORÍAS DE TECNOLOGÍA
+// ============================================
 const CATEGORIES = [
   {
     slug: "celulares",
@@ -29,9 +90,8 @@ const CATEGORIES = [
     icon: FiSmartphone,
     active: true,
     description:
-      "Smartphones de última generación, reacondicionados certificados y accesorios originales. Encuentra el equipo perfecto al mejor precio.",
-    image:
-      "img/celulares.avif",
+      "Smartphones de última generación, seminuevos verificados y accesorios originales de comercios locales en Sucre.",
+    image: "/img/celulares.avif",
   },
   {
     slug: "laptops",
@@ -39,7 +99,7 @@ const CATEGORIES = [
     icon: FiMonitor,
     active: true,
     description:
-      "Portátiles para trabajo, estudio y gaming. Desde ultraligeras hasta estaciones de trabajo de alto rendimiento.",
+      "Portátiles para trabajo, estudio y gaming. Desde ultraligeras hasta equipos de alto rendimiento con entrega segura.",
     image:
       "https://images.unsplash.com/photo-1496181133206-80ce9b88a853?q=80&w=1920&auto=format&fit=crop",
   },
@@ -49,9 +109,8 @@ const CATEGORIES = [
     icon: FiTablet,
     active: true,
     description:
-      "Tablets para creatividad, productividad y entretenimiento. Incluye modelos con stylus y teclado desmontable.",
-    image:
-      "img/tablets.avif",
+      "Tablets para productividad, diseño y estudio. Encuentra modelos con stylus, teclado y garantía en tienda.",
+    image: "/img/tablets.avif",
   },
   {
     slug: "perifericos",
@@ -59,7 +118,7 @@ const CATEGORIES = [
     icon: FiCpu,
     active: true,
     description:
-      "Teclados mecánicos, ratones de precisión, audífonos, monitores y todo lo que necesitas para tu equipo.",
+      "Teclados mecánicos, ratones de precisión, audífonos, monitores y componentes para potenciar tu estación de trabajo.",
     image:
       "https://images.unsplash.com/photo-1618384887929-16ec33fab9ef?q=80&w=1920&auto=format&fit=crop",
   },
@@ -68,66 +127,105 @@ const CATEGORIES = [
 const steps = [
   {
     icon: FiSearch,
-    title: "Busca",
+    title: "Explora o entra al Live",
     description:
-      "Explora miles de productos y proveedores verificados en un solo lugar.",
+      "Busca equipos por categoría o ingresa a tiendas de Sucre que transmiten su catálogo en vivo.",
   },
   {
-    icon: FiShoppingBag,
-    title: "Compara y compra",
+    icon: FiCreditCard,
+    title: "Reserva y paga con QR",
     description:
-      "Evalúa precios, reseñas y ubicación para tomar la mejor decisión.",
+      "Tu stock queda reservado al instante y el pago vía Solari Móvil permanece protegido en custodia Escrow.",
   },
   {
     icon: FiTruck,
-    title: "Recibe",
-    description: "Disfruta de envíos rápidos y seguimiento en tiempo real.",
+    title: "Recoge o sigue el GPS",
+    description:
+      "Retira en tienda física o monitorea al repartidor en el mapa hasta confirmar que recibiste tu pedido.",
   },
 ];
 
-const testimonials = [
+const securityPillars = [
   {
-    name: "María Fernández",
-    role: "Compradora frecuente",
-    quote:
-      "Encontré proveedores confiables en minutos. La plataforma es intuitiva y el proceso de compra muy seguro.",
-    avatar: "MF",
+    icon: FiShield,
+    title: "Custodia Escrow real",
+    description:
+      "El dinero no se libera al comercio hasta que confirmas la entrega. Si surge un problema, puedes congelar el pago y abrir disputa.",
   },
   {
-    name: "Carlos Gutiérrez",
-    role: "Vendedor Premium",
-    quote:
-      "Desde que me uní a MARKETCLOUD mis ventas crecieron un 40%. La visibilidad que ofrece es increíble.",
-    avatar: "CG",
+    icon: FiMapPin,
+    title: "Trazabilidad GPS verificada",
+    description:
+      "Cada envío a domicilio registra su recorrido real punto a punto en el servidor, visible para comprador, comercio y arbitraje.",
   },
   {
-    name: "Laura Méndez",
-    role: "Gerente de Compras",
-    quote:
-      "La variedad de productos tecnológicos y la calidad de los productos superaron mis expectativas. 100% recomendado.",
-    avatar: "LM",
+    icon: FiMessageSquare,
+    title: "Chat privado por pedido",
+    description:
+      "Coordina detalles directamente con la tienda dentro de cada orden, con historial auditable en caso de reclamo.",
+  },
+  {
+    icon: FiLock,
+    title: "Pagos QR sin exponer claves",
+    description:
+      "Autoriza cada operación desde tu aplicación Solari Móvil; tus credenciales bancarias nunca se ingresan en el navegador.",
+  },
+];
+
+const ecosystemRoles = [
+  {
+    badge: "Compradores B2C",
+    icon: FiShoppingBag,
+    title: "Compra sin riesgo en tu ciudad",
+    points: [
+      "Stock real reservado antes de pagar",
+      "Reembolso del 100% ante incumplimientos verificados",
+      "Historial de pedidos, chat y seguimiento GPS",
+    ],
+    ctaLabel: "Explorar tiendas",
+    ctaHref: "/tecnologia",
+  },
+  {
+    badge: "Comercios B2B",
+    icon: FiRadio,
+    title: "Digitaliza tu tienda y vende en vivo",
+    points: [
+      "Catálogo público y Modo Live gratuitos",
+      "Plan PRO (Bs 59/mes) con cobros QR y Escrow",
+      "Panel de ventas, inventario y flota de repartidores",
+    ],
+    ctaLabel: "Registrar mi negocio",
+    ctaHref: "/registro/negocio",
+  },
+  {
+    badge: "Logística Local",
+    icon: FiLayers,
+    title: "Despacho con vinculación por token",
+    points: [
+      "Código de 6 dígitos con expiración controlada",
+      "App móvil Sucre Delivery con envío GPS continuo",
+      "Reasignación rápida ante imprevistos en ruta",
+    ],
+    ctaLabel: "Ver planes B2B",
+    ctaHref: "/planes",
   },
 ];
 ---
 
-<Layout>
+<Layout
+  title="MarketCloud | Comercio Tecnológico Seguro en Sucre"
+  description="Compra y vende tecnología en Sucre con pagos QR, custodia Escrow, Modo Live y seguimiento GPS."
+>
   <!-- CONTENEDOR PRINCIPAL DEL CARRUSEL GLOBAL -->
   <main id="full-page-carousel" class="full-page-carousel">
-    <!-- ===================== HERO (SLIDE 1) ===================== -->
-    <section class="scroll-slide relative flex items-center bg-black">
+    <!-- ===================== SLIDE 1: HERO ===================== -->
+    <section class="scroll-slide relative flex items-center bg-transparent">
       <!-- Video Background/Side -->
-      <div
-        class="absolute inset-0 z-0 flex items-center justify-center lg:left-auto lg:right-0 lg:w-[60%]"
-      >
-        <!-- Overlay oscuro+blur para móviles -->
-        <div
-          class="absolute inset-0 bg-market-darker/70 backdrop-blur-[3px] lg:hidden z-10"
-        >
-        </div>
-        <!-- Máscara circular estricta -->
-        <div
-          class="w-full h-full relative z-0 [mask-image:linear-gradient(to_right,transparent_0%,black_25%,black_100%)]"
-        >
+      <div class="absolute inset-0 z-0 flex items-center justify-center lg:left-auto lg:right-0 lg:w-[58%]">
+        <!-- Overlay claro+blur para móviles para máxima legibilidad -->
+        <div class="absolute inset-0 bg-slate-50/85 backdrop-blur-[3px] lg:hidden z-10"></div>
+        <!-- Máscara lateral limpia en escritorio -->
+        <div class="w-full h-full relative z-0 lg:[mask-image:linear-gradient(to_right,transparent_0%,black_28%,black_100%)]">
           <video
             id="hero-video"
             class="w-full h-full object-cover"
@@ -136,249 +234,364 @@ const testimonials = [
             playsinline
             preload="none"
           >
-            <!-- REEMPLAZA CON LA RUTA DE TU VIDEO -->
-            <source src="/video/video-hero.mp4" type="video/mp4" />
+            <source src="/video/video.mp4" type="video/mp4" />
           </video>
         </div>
       </div>
 
       <!-- Hero Content -->
-      <div class="relative z-20 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="w-full lg:w-[45%] flex flex-col justify-center">
-          <div
-            class="inline-flex w-max items-center gap-2 rounded-full border border-theme-primary/30 bg-theme-primary/10 px-4 py-1.5 text-xs sm:text-sm font-medium text-theme-primary mb-6"
-          >
-            <FiTrendingUp className="w-4 h-4" />
-            Tecnología en Sucre
+      <div class="relative z-20 mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 py-12">
+        <div class="w-full lg:w-[48%] flex flex-col justify-center">
+          <div class="inline-flex w-max items-center gap-2 rounded-full border border-[#0284c7]/30 bg-white/90 backdrop-blur-sm px-3.5 py-1.5 text-xs font-bold text-[#0284c7] shadow-xs mb-5">
+            <FiTrendingUp className="w-3.5 h-3.5" />
+            Live-Commerce Tecnológico · Sucre
           </div>
 
-          <h1
-            class="text-4xl sm:text-5xl lg:text-5xl xl:text-6xl font-extrabold tracking-tight text-market-white leading-tight"
-          >
-            Compra y vende<br />tecnología
+          <h1 class="text-4xl sm:text-5xl xl:text-6xl font-extrabold tracking-tight text-slate-950 leading-[1.08]">
+            Compra y vende
+            <br />
+            <span class="text-[#0284c7]">tecnología segura</span>
           </h1>
 
-          <p class="mt-4 text-base sm:text-lg text-market-muted max-w-md">
-            Encuentra dispositivos electrónicos, componentes y accesorios de
-            tiendas de Sucre.
+          <p class="mt-4 text-sm sm:text-base lg:text-lg text-slate-600 max-w-md leading-relaxed">
+            Conecta con tiendas verificadas de Sucre. Paga con QR bajo custodia
+            <strong class="text-slate-800">Escrow</strong> y sigue tu entrega en
+            el mapa.
           </p>
 
-          <div class="mt-8">
+          <div class="mt-7">
             <form
-              class="relative flex flex-col sm:flex-row items-center gap-3"
+              class="relative flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
               action="/buscar"
               method="GET"
             >
-              <div class="relative w-full">
-                <FiSearch
-                  className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-market-muted"
-                />
+              <div class="relative flex-1 min-w-0">
+                <FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400 pointer-events-none" />
                 <input
                   type="search"
                   name="q"
                   aria-label="Busca productos tecnológicos"
                   maxlength="120"
-                  placeholder="Busca productos tecnológicos..."
-                  class="w-full rounded-2xl border border-market-border bg-market-card/80 backdrop-blur py-4 pl-12 pr-4 text-market-white placeholder-market-muted/60 outline-none transition-all focus:border-theme-primary/60 focus:ring-2 focus:ring-theme-primary/20"
+                  placeholder="Busca laptops, celulares, periféricos..."
+                  class="w-full rounded-2xl border border-slate-200 bg-white/95 backdrop-blur py-3.5 pl-12 pr-4 text-sm text-slate-900 placeholder-slate-400 shadow-sm outline-none transition-all focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20"
                 />
               </div>
               <button
                 type="submit"
-                class="w-full sm:w-auto rounded-2xl bg-theme-primary px-6 py-4 font-semibold text-market-darker hover:bg-theme-primary/90 transition-all duration-200 flex items-center justify-center gap-2 shrink-0"
+                class="rounded-2xl bg-[#0284c7] hover:bg-sky-700 px-6 py-3.5 text-sm font-bold text-white shadow-md shadow-sky-600/20 transition-all duration-200 flex items-center justify-center gap-2 shrink-0 cursor-pointer"
               >
                 Buscar
                 <FiArrowRight className="w-4 h-4" />
               </button>
             </form>
+
+            <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
+              <a
+                href="/tecnologia"
+                class="font-semibold text-[#0284c7] hover:underline inline-flex items-center gap-1"
+              >
+                Ver todas las tiendas <FiArrowRight className="w-3.5 h-3.5" />
+              </a>
+              <span class="text-slate-300">•</span>
+              <a
+                href="/registro/negocio"
+                class="font-medium text-slate-600 hover:text-slate-900"
+              >
+                ¿Tienes tienda? Crea tu catálogo gratis
+              </a>
+            </div>
           </div>
 
-          <div
-            class="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4"
-          >
-            {
-              [
-                { value: "10k+", label: "Productos" },
-                { value: "2.5k+", label: "Negocios" },
-                { value: "1.8k+", label: "Compradores" },
-                { value: "98%", label: "Satisfacción" },
-              ].map((stat) => (
-                <div class="text-left">
-                  <div class="text-2xl font-bold text-theme-primary">
-                    {stat.value}
-                  </div>
-                  <div class="text-xs text-market-muted">{stat.label}</div>
+          <!-- Métricas Reales -->
+          <div class="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {heroStats.map((stat) => (
+              <div class="rounded-xl border border-slate-200/80 bg-white/85 backdrop-blur-sm px-3.5 py-2.5 shadow-2xs">
+                <div class="text-xl sm:text-2xl font-extrabold text-[#0284c7] tracking-tight">
+                  {stat.value}
                 </div>
-              ))
-            }
+                <div class="text-[11px] font-medium text-slate-500 leading-tight mt-0.5">
+                  {stat.label}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ===================== CATEGORÍAS (SLIDES DINÁMICOS) ===================== -->
-    {
-      CATEGORIES.map((category, index) => {
-        const CategoryIcon = category.icon;
-        const isActive = category.active;
+    <!-- ===================== SLIDES 2-5: CATEGORÍAS ===================== -->
+    {CATEGORIES.map((category, index) => {
+      const CategoryIcon = category.icon;
+      const isActive = category.active;
 
-        return (
-          <section class="scroll-slide relative" data-index={index + 1}>
-            <img
-              src={category.image}
-              alt={category.label}
-              loading="lazy"
-              class="absolute inset-0 w-full h-full object-cover transition-transform duration-700 zoom-bg"
-            />
-            <div class="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/30" />
+      return (
+        <section class="scroll-slide relative" data-index={index + 1}>
+          <img
+            src={category.image}
+            alt={category.label}
+            loading="lazy"
+            class="absolute inset-0 w-full h-full object-cover transition-transform duration-700 zoom-bg"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/50 to-slate-950/20" />
 
-            <div class="absolute inset-0 flex flex-col justify-center px-6 md:px-20 max-w-7xl mx-auto w-full fade-content opacity-0 translate-y-8 transition-all duration-700">
-              <div class="flex items-center gap-3 mb-4">
-                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 backdrop-blur-sm text-white border border-white/20">
-                  <CategoryIcon className="w-6 h-6" />
-                </div>
-                <span class="text-sm font-bold tracking-widest uppercase text-theme-primary">
-                  {isActive ? "Disponible ahora" : "Próximamente"}
-                </span>
+          <div class="absolute inset-0 flex flex-col justify-center px-6 sm:px-12 md:px-20 max-w-7xl mx-auto w-full fade-content opacity-0 translate-y-8 transition-all duration-700">
+            <div class="flex items-center gap-3 mb-4">
+              <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white/10 backdrop-blur-sm text-white border border-white/20">
+                <CategoryIcon className="w-6 h-6" />
               </div>
+              <span class="inline-block px-3 py-1 rounded-full text-xs sm:text-sm font-bold tracking-widest uppercase text-sky-200 bg-[#0284c7]/40 border border-sky-400/40 backdrop-blur-xs">
+                {isActive ? "Disponible ahora" : "Próximamente"}
+              </span>
+            </div>
 
-              <h1 class="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-black mb-4 leading-[1.05] tracking-tighter uppercase text-white break-words">
-                {category.label}
-              </h1>
+            <h2 class="text-4xl sm:text-5xl md:text-7xl lg:text-8xl font-black mb-4 leading-[1.05] tracking-tighter uppercase text-white break-words">
+              {category.label}
+            </h2>
 
-              <p class="text-gray-300 max-w-lg text-sm md:text-base mb-8 line-clamp-3">
-                {category.description}
-              </p>
+            <p class="text-slate-200 max-w-lg text-sm md:text-base mb-8 line-clamp-3 leading-relaxed">
+              {category.description}
+            </p>
 
-              <div class="flex items-center gap-4">
-                {isActive ? (
+            <div class="flex flex-wrap items-center gap-3">
+              {isActive ? (
+                <>
                   <a
                     href={`/buscar?${new URLSearchParams({ q: category.label })}`}
-                    class="flex items-center gap-2 bg-white text-black px-6 md:px-8 py-3 md:py-4 rounded-full font-bold hover:bg-gray-200 transition"
+                    class="inline-flex items-center gap-2 bg-[#0284c7] hover:bg-sky-500 text-white px-6 md:px-8 py-3 md:py-3.5 rounded-full font-bold text-sm transition shadow-lg shadow-sky-900/30"
                   >
                     Explorar {category.label}
+                    <FiArrowRight className="w-4 h-4" />
                   </a>
-                ) : (
-                  <button
-                    class="flex items-center gap-2 bg-white/20 backdrop-blur text-white px-6 md:px-8 py-3 md:py-4 rounded-full font-bold cursor-not-allowed"
-                    disabled
+                  <a
+                    href="/tecnologia"
+                    class="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 backdrop-blur text-white border border-white/25 px-5 py-3 md:py-3.5 rounded-full font-semibold text-sm transition"
                   >
-                    Próximamente
-                  </button>
-                )}
-              </div>
+                    Ver tiendas
+                  </a>
+                </>
+              ) : (
+                <button
+                  class="inline-flex items-center gap-2 bg-white/20 backdrop-blur text-white px-6 md:px-8 py-3 rounded-full font-bold cursor-not-allowed"
+                  disabled
+                >
+                  Próximamente
+                </button>
+              )}
             </div>
-          </section>
-        );
-      })
-    }
+          </div>
+        </section>
+      );
+    })}
 
-    <!-- ===================== CÓMO FUNCIONA ===================== -->
-    <section
-      class="scroll-slide relative flex items-center bg-market-darker py-10"
-    >
+    <!-- ===================== SLIDE 6: CÓMO FUNCIONA ===================== -->
+    <section class="scroll-slide relative flex items-center bg-transparent py-10">
       <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="text-center mb-8 md:mb-12">
-          <h2 class="text-3xl md:text-4xl font-bold text-market-white">
-            ¿Cómo funciona?
+        <div class="text-center mb-7 md:mb-12">
+          <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-sky-50 border border-sky-200 text-[#0284c7] mb-3">
+            Flujo verificado
+          </span>
+          <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
+            ¿Cómo funciona MarketCloud?
           </h2>
-          <p class="mt-2 text-sm md:text-base text-market-muted">
-            Tres simples pasos para empezar.
+          <p class="mt-2 text-sm md:text-base text-slate-600">
+            Del catálogo en vivo a tus manos en tres pasos protegidos.
           </p>
         </div>
 
-        <div
-          class="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-4 md:grid md:grid-cols-3 md:overflow-visible no-scrollbar"
-        >
-          {
-            steps.map((step, index) => {
-              const StepIcon = step.icon;
-              return (
-                <div class="min-w-[85vw] sm:min-w-[40vw] md:min-w-0 snap-center relative rounded-2xl border border-market-border bg-market-card p-6 md:p-8 text-center">
-                  <div class="mx-auto flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-2xl bg-theme-primary/10 text-theme-primary mb-4 md:mb-6">
-                    <StepIcon className="w-6 h-6 md:w-7 md:h-7" />
-                  </div>
-                  <span class="absolute top-4 right-4 text-4xl font-bold text-market-border/30 select-none">
-                    {index + 1}
-                  </span>
-                  <h3 class="text-lg md:text-xl font-semibold text-market-white mb-2">
-                    {step.title}
-                  </h3>
-                  <p class="text-sm md:text-base text-market-muted">
-                    {step.description}
-                  </p>
+        <div class="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-3 md:grid md:grid-cols-3 md:overflow-visible no-scrollbar">
+          {steps.map((step, index) => {
+            const StepIcon = step.icon;
+            return (
+              <div class="relative min-w-[82vw] sm:min-w-[46vw] md:min-w-0 snap-center relative rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-sm p-6 md:p-8 text-center shadow-sm hover:border-[#0284c7]/50 transition-colors">
+                <div class="mx-auto flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-2xl bg-sky-50 border border-sky-200 text-[#0284c7] mb-4 md:mb-5">
+                  <StepIcon className="w-6 h-6 md:w-7 md:h-7" />
                 </div>
-              );
-            })
-          }
+                <span class="absolute top-4 left-5 text-4xl font-black text-[#0284c7]/20 select-none pointer-events-none">
+                  0{index + 1}
+                </span>
+                <h3 class="text-lg md:text-xl font-bold text-slate-900 mb-2">
+                  {step.title}
+                </h3>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {step.description}
+                </p>
+                <button
+                  type="button"
+                  data-open-disclaimer
+                  aria-label="Aviso de entorno experimental"
+                  title="Información sobre prototipo"
+                  class="absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-[#0284c7] text-slate-400 hover:text-[#0284c7] flex items-center justify-center transition-colors cursor-pointer z-10"
+                >
+                  <FiInfo className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>
 
-    <!-- ===================== CTA VENDEDORES ===================== -->
-    <section
-      class="scroll-slide relative flex items-center bg-market-darker/50"
-    >
+    <!-- ===================== SLIDE 7: SEGURIDAD ESCROW Y LOGÍSTICA ===================== -->
+    <section class="scroll-slide relative flex items-center bg-white/65 backdrop-blur-xs py-10">
       <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div
-          class="relative overflow-hidden rounded-3xl border border-theme-primary/30 bg-theme-primary/10 p-6 sm:p-10 lg:p-16"
-        >
+        <div class="text-center mb-6 md:mb-10">
+          <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-emerald-50 border border-emerald-200 text-emerald-700 mb-3">
+            Arquitectura de confianza
+          </span>
+          <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
+            Protección en cada etapa de tu compra
+          </h2>
+          <p class="mt-2 text-xs sm:text-sm md:text-base text-slate-600 max-w-2xl mx-auto">
+            Diseñado para eliminar la incertidumbre al comprar tecnología en
+            línea.
+          </p>
+        </div>
+
+        <div class="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-3 md:grid md:grid-cols-2 lg:grid-cols-4 md:overflow-visible no-scrollbar">
+          {securityPillars.map((pillar) => {
+            const PillarIcon = pillar.icon;
+            return (
+              <article class="relative min-w-[80vw] sm:min-w-[44vw] md:min-w-0 snap-center rounded-2xl border border-slate-200/90 bg-white p-5 md:p-6 shadow-sm flex flex-col gap-3">
+                <button
+                  type="button"
+                  data-open-disclaimer
+                  aria-label="Aviso de entorno experimental"
+                  title="Información sobre prototipo"
+                  class="absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-[#0284c7] text-slate-400 hover:text-[#0284c7] flex items-center justify-center transition-colors cursor-pointer z-10"
+                >
+                  <FiInfo className="w-3.5 h-3.5" />
+                </button>
+                <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-[#0284c7] to-sky-400 text-white flex items-center justify-center shadow-sm shadow-sky-500/20 shrink-0">
+                  <PillarIcon className="w-5 h-5" />
+                </div>
+                <h3 class="text-base font-bold text-slate-900">
+                  {pillar.title}
+                </h3>
+                <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {pillar.description}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 8: ECOSISTEMA (B2C / B2B / DELIVERY) ===================== -->
+    <section class="scroll-slide relative flex items-center bg-transparent py-10">
+      <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="text-center mb-6 md:mb-10">
+          <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-sky-50 border border-sky-200 text-[#0284c7] mb-3">
+            Ecosistema integrado
+          </span>
+          <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-slate-950 tracking-tight">
+            Una plataforma, tres experiencias conectadas
+          </h2>
+          <p class="mt-2 text-xs sm:text-sm md:text-base text-slate-600">
+            Todo sincronizado en tiempo casi real entre compradores, tiendas y
+            repartidores.
+          </p>
+        </div>
+
+        <div class="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-3 md:grid md:grid-cols-3 md:overflow-visible no-scrollbar">
+          {ecosystemRoles.map((item) => {
+            const RoleIcon = item.icon;
+            return (
+              <div class="min-w-[82vw] sm:min-w-[46vw] md:min-w-0 snap-center rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-sm p-6 shadow-sm flex flex-col justify-between gap-5">
+                <button
+                  type="button"
+                  data-open-disclaimer
+                  aria-label="Aviso de entorno experimental"
+                  title="Información sobre prototipo"
+                  class="absolute top-3.5 right-3.5 w-7 h-7 rounded-full border border-slate-200 bg-slate-50 hover:bg-sky-50 hover:border-[#0284c7] text-slate-400 hover:text-[#0284c7] flex items-center justify-center transition-colors cursor-pointer z-10"
+                >
+                  <FiInfo className="w-3.5 h-3.5" />
+                </button>
+                <div class="space-y-3">
+                  <div class="flex items-center justify-around gap-2">
+                    <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 border border-sky-200 text-[#0284c7]">
+                      {item.badge}
+                    </span>
+                    <RoleIcon className="w-5 h-5 text-[#0284c7]" />
+                  </div>
+                  <h3 class="text-lg font-bold text-slate-900 leading-snug">
+                    {item.title}
+                  </h3>
+                  <ul class="space-y-2 text-xs sm:text-sm text-slate-600">
+                    {item.points.map((pt) => (
+                      <li class="flex items-start gap-2">
+                        <FiCheckCircle className="w-4 h-4 text-[#0284c7] shrink-0 mt-0.5" />
+                        <span>{pt}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <a
+                  href={item.ctaHref}
+                  class="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-[#0284c7] hover:border-[#0284c7] text-slate-800 hover:text-white px-4 py-2.5 text-xs font-bold transition-colors"
+                >
+                  {item.ctaLabel}
+                  <FiArrowRight className="w-3.5 h-3.5" />
+                </a>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SLIDE 9: CTA VENDEDORES ===================== -->
+    <section class="scroll-slide relative flex items-center bg-transparent py-10">
+      <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="relative overflow-hidden rounded-3xl border border-[#0284c7]/25 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950 p-6 sm:p-10 lg:p-14 text-white shadow-2xl">
           <div
-            class="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(232,93,38,0.2),_transparent_60%)]"
+            class="absolute -top-24 -right-24 w-72 h-72 rounded-full bg-[#0284c7]/25 blur-3xl pointer-events-none"
             aria-hidden="true"
-          >
-          </div>
-          <div
-            class="relative flex flex-col lg:flex-row items-center justify-between gap-8"
-          >
+          ></div>
+          <div class="relative flex flex-col lg:flex-row items-center justify-between gap-8">
             <div class="max-w-xl text-center lg:text-left">
-              <h2 class="text-3xl md:text-4xl font-bold text-market-white">
-                ¿Listo para vender más?
+              <span class="inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest bg-sky-500/20 border border-sky-400/30 text-sky-300 mb-4">
+                MarketCloud para Comercios
+              </span>
+              <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight">
+                Lleva tu tienda de tecnología al siguiente nivel
               </h2>
-              <p class="mt-4 text-sm md:text-lg text-market-muted">
-                Crea tu tienda gratuita y llega a miles de compradores. Sin
-                comisiones ocultas.
+              <p class="mt-3 text-sm md:text-base text-slate-300 leading-relaxed">
+                Publica tu catálogo gratis y activa el Plan PRO por Bs 59 / 30
+                días para recibir pagos QR protegidos, gestionar pedidos y
+                despachar con tu flota.
               </p>
-              <div
-                class="mt-6 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start"
-              >
+              <div class="mt-6 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
                 <a
                   href="/registro/negocio"
-                  class="inline-flex justify-center items-center gap-2 rounded-xl bg-theme-primary px-6 py-3 font-semibold text-market-darker hover:bg-theme-primary/90"
+                  class="inline-flex justify-center items-center gap-2 rounded-xl bg-[#0284c7] hover:bg-sky-500 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-sky-900/40 transition-colors"
                 >
                   <FiShoppingBag className="w-4 h-4" /> Crear tienda gratis
                 </a>
                 <a
                   href="/planes"
-                  class="inline-flex justify-center items-center gap-2 rounded-xl border border-theme-primary/40 px-6 py-3 font-semibold text-theme-primary hover:bg-theme-primary/20"
+                  class="inline-flex justify-center items-center gap-2 rounded-xl border border-white/25 bg-white/10 hover:bg-white/20 px-6 py-3 text-sm font-semibold text-white transition-colors"
                 >
-                  Ver planes
+                  Ver planes B2B
                 </a>
               </div>
             </div>
-            <div class="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-              <div class="flex flex-col gap-3 w-full">
-                <div
-                  class="flex items-center gap-2 rounded-xl bg-market-darker/80 px-4 py-3 text-sm text-market-white"
-                >
-                  <FiCheckCircle className="text-theme-primary" /> Sin comisión
-                </div>
-                <div
-                  class="flex items-center gap-2 rounded-xl bg-market-darker/80 px-4 py-3 text-sm text-market-white"
-                >
-                  <FiUsers className="text-theme-primary" /> 10k+ compradores
-                </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full lg:w-auto lg:min-w-[340px]">
+              <div class="flex items-center gap-2.5 rounded-xl bg-white/10 border border-white/10 px-4 py-3 text-xs sm:text-sm text-white">
+                <FiCheckCircle className="text-sky-400 shrink-0" /> Catálogo
+                gratuito
               </div>
-              <div class="flex flex-col gap-3 w-full">
-                <div
-                  class="flex items-center gap-2 rounded-xl bg-market-darker/80 px-4 py-3 text-sm text-market-white"
-                >
-                  <FiShield className="text-theme-primary" /> Pagos protegidos
-                </div>
-                <div
-                  class="flex items-center gap-2 rounded-xl bg-market-darker/80 px-4 py-3 text-sm text-market-white"
-                >
-                  <FiTrendingUp className="text-theme-primary" /> Analíticas avanzadas
-                </div>
+              <div class="flex items-center gap-2.5 rounded-xl bg-white/10 border border-white/10 px-4 py-3 text-xs sm:text-sm text-white">
+                <FiShield className="text-sky-400 shrink-0" /> Custodia Escrow
+              </div>
+              <div class="flex items-center gap-2.5 rounded-xl bg-white/10 border border-white/10 px-4 py-3 text-xs sm:text-sm text-white">
+                <FiTruck className="text-sky-400 shrink-0" /> App Sucre Delivery
+              </div>
+              <div class="flex items-center gap-2.5 rounded-xl bg-white/10 border border-white/10 px-4 py-3 text-xs sm:text-sm text-white">
+                <FiTrendingUp className="text-sky-400 shrink-0" /> Panel de
+                ventas
               </div>
             </div>
           </div>
@@ -386,102 +599,112 @@ const testimonials = [
       </div>
     </section>
 
-    <!-- ===================== TESTIMONIOS ===================== -->
-    <section class="scroll-slide relative flex items-center bg-market-darker">
-      <div class="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
-        <div class="text-center mb-8 md:mb-12">
-          <h2 class="text-3xl md:text-4xl font-bold text-market-white">
-            Lo que dicen nuestros usuarios
-          </h2>
-          <p class="mt-2 text-sm md:text-base text-market-muted">
-            Experiencias reales de la comunidad.
-          </p>
-        </div>
-
-        <div
-          class="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-4 md:grid md:grid-cols-3 md:overflow-visible no-scrollbar"
-        >
-          {
-            testimonials.map((t) => (
-              <div class="min-w-[85vw] sm:min-w-[40vw] md:min-w-0 snap-center relative rounded-2xl border border-market-border bg-market-card p-6 md:p-8">
-                <div class="flex items-center gap-1 text-theme-primary mb-4">
-                  {[...Array(5)].map((_, i) => (
-                    <FiStar className="w-4 h-4 fill-current" />
-                  ))}
-                </div>
-                <blockquote class="text-market-white/90 italic text-sm md:text-base">
-                  "{t.quote}"
-                </blockquote>
-                <div class="mt-6 flex items-center gap-3">
-                  <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-theme-primary/15 text-sm font-bold text-theme-primary">
-                    {t.avatar}
-                  </div>
-                  <div>
-                    <div class="font-medium text-market-white text-sm">
-                      {t.name}
-                    </div>
-                    <div class="text-xs text-market-muted">{t.role}</div>
-                  </div>
-                </div>
-              </div>
-            ))
-          }
-        </div>
-      </div>
-    </section>
-
     <!-- SCROLL INDICATOR -->
-    <div
-      class="fixed right-4 md:right-6 top-1/2 transform -translate-y-1/2 flex flex-col gap-2 z-40 pointer-events-none"
-    >
-      <div
-        class="w-1 h-24 bg-gray-600/50 rounded-full overflow-hidden relative"
-      >
+    <div class="fixed right-3 md:right-6 top-1/2 -translate-y-1/2 flex flex-col gap-2 z-40 pointer-events-none">
+      <div class="w-1.5 h-24 bg-slate-400/40 backdrop-blur-xs rounded-full overflow-hidden relative">
         <div
           id="scroll-progress"
-          class="absolute top-0 left-0 w-full bg-theme-primary transition-all duration-300"
+          class="absolute top-0 left-0 w-full bg-[#0284c7] transition-all duration-300"
           style="height: 0%"
-        >
-        </div>
+        ></div>
       </div>
     </div>
 
     <!-- NAVEGACIÓN -->
-    <div class="fixed right-6 bottom-10 z-40 hidden md:flex flex-col gap-3">
+    <div class="fixed right-5 bottom-8 z-40 hidden md:flex flex-col gap-2.5">
       <button
         id="scroll-prev"
-        class="w-10 h-10 bg-white/10 backdrop-blur rounded-full flex items-center justify-center hover:bg-white text-white hover:text-black transition"
+        type="button"
+        aria-label="Sección anterior"
+        class="w-10 h-10 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full flex items-center justify-center text-white hover:bg-[#0284c7] transition shadow-lg cursor-pointer"
       >
         <svg
           class="w-5 h-5"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
-          ><path
+        >
+          <path
             stroke-linecap="round"
             stroke-linejoin="round"
             stroke-width="2"
-            d="M5 15l7-7 7 7"></path></svg
-        >
+            d="M5 15l7-7 7 7"
+          />
+        </svg>
       </button>
       <button
         id="scroll-next"
-        class="w-10 h-10 bg-white/10 backdrop-blur rounded-full flex items-center justify-center hover:bg-white text-white hover:text-black transition"
+        type="button"
+        aria-label="Siguiente sección"
+        class="w-10 h-10 bg-slate-900/80 backdrop-blur-md border border-white/15 rounded-full flex items-center justify-center text-white hover:bg-[#0284c7] transition shadow-lg cursor-pointer"
       >
         <svg
           class="w-5 h-5"
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
-          ><path
+        >
+          <path
             stroke-linecap="round"
             stroke-linejoin="round"
             stroke-width="2"
-            d="M19 9l-7 7-7-7"></path></svg
-        >
+            d="M19 9l-7 7-7-7"
+          />
+        </svg>
       </button>
     </div>
   </main>
+  <!-- Modal pequeño: Aviso de prototipo experimental -->
+  <div
+    id="experimental-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="experimental-modal-title"
+    class="fixed inset-0 z-[9999] hidden items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4"
+  >
+    <div class="relative w-full max-w-sm rounded-2xl bg-white border border-slate-200 p-5 shadow-2xl text-slate-900 space-y-3">
+      <button
+        type="button"
+        id="close-experimental-modal"
+        aria-label="Cerrar aviso"
+        class="absolute top-3.5 right-3.5 p-1.5 rounded-full text-slate-400 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+      >
+        <FiX className="w-4 h-4" />
+      </button>
+
+      <div class="flex items-center gap-2.5 pr-6">
+        <span class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+          <FiInfo className="w-4 h-4" />
+        </span>
+        <div>
+          <h3
+            id="experimental-modal-title"
+            class="text-sm font-bold text-slate-900"
+          >
+            Prototipo Experimental
+          </h3>
+          <p class="text-[11px] text-slate-500">
+            Entorno de demostración académica
+          </p>
+        </div>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed">
+        <strong>MarketCloud</strong> es un prototipo funcional con fines
+        académicos y de prueba. Las tiendas, productos, pagos QR con{" "}
+        <strong>Solari Móvil</strong>, custodia Escrow y entregas operan en un
+        entorno simulado sin dinero real ni valor comercial vinculante.
+      </p>
+
+      <button
+        type="button"
+        data-close-disclaimer
+        class="w-full py-2 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer"
+      >
+        Entendido
+      </button>
+    </div>
+  </div>
 </Layout>
 
 <script>
@@ -492,65 +715,58 @@ const testimonials = [
 
   let currentSlideIndex = 0;
 
-  // Lógica del Video (Reproducción inteligente)
   if (video) {
     const videoObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            video.play().catch(() => {}); // Evitar errores si el navegador bloquea autoplay
+            video.play().catch(() => {});
           } else {
             video.pause();
           }
         });
       },
       { threshold: 0.3 },
-    ); // Activa cuando el 30% es visible
+    );
     videoObserver.observe(video);
   }
 
-  // Observer del Carrusel Principal
-  const observerOptions = {
-    root: carousel,
-    threshold: 0.5,
-  };
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          const index = Array.from(slides).indexOf(entry.target);
+          currentSlideIndex = index;
 
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (entry.isIntersecting) {
-        const index = Array.from(slides).indexOf(entry.target);
-        currentSlideIndex = index;
-
-        // Progreso lateral
-        if (scrollProgress) {
-          const progress = ((index + 1) / slides.length) * 100;
-          scrollProgress.style.height = `${progress}%`;
-        }
-
-        // Animación de slides (imágenes y texto)
-        slides.forEach((slide, i) => {
-          const content = slide.querySelector(".fade-content");
-          const bg = slide.querySelector<HTMLElement>(".zoom-bg");
-
-          if (content && bg) {
-            if (i === index) {
-              content.classList.remove("opacity-0", "translate-y-8");
-              content.classList.add("opacity-100", "translate-y-0");
-              bg.style.transform = "scale(1.05)";
-            } else {
-              content.classList.add("opacity-0", "translate-y-8");
-              content.classList.remove("opacity-100", "translate-y-0");
-              bg.style.transform = "scale(1)";
-            }
+          if (scrollProgress) {
+            const progress = ((index + 1) / slides.length) * 100;
+            scrollProgress.style.height = `${progress}%`;
           }
-        });
-      }
-    });
-  }, observerOptions);
+
+          slides.forEach((slide, i) => {
+            const content = slide.querySelector(".fade-content");
+            const bg = slide.querySelector<HTMLElement>(".zoom-bg");
+
+            if (content && bg) {
+              if (i === index) {
+                content.classList.remove("opacity-0", "translate-y-8");
+                content.classList.add("opacity-100", "translate-y-0");
+                bg.style.transform = "scale(1.05)";
+              } else {
+                content.classList.add("opacity-0", "translate-y-8");
+                content.classList.remove("opacity-100", "translate-y-0");
+                bg.style.transform = "scale(1)";
+              }
+            }
+          });
+        }
+      });
+    },
+    { root: carousel, threshold: 0.5 },
+  );
 
   slides.forEach((slide) => observer.observe(slide));
 
-  // Controles
   function scrollToSlide(direction: "next" | "prev") {
     const newIndex =
       direction === "next" ? currentSlideIndex + 1 : currentSlideIndex - 1;
@@ -566,43 +782,56 @@ const testimonials = [
     .getElementById("scroll-next")
     ?.addEventListener("click", () => scrollToSlide("next"));
 
-  // Eventos de teclado y control de scroll sensible
   let isScrolling = false;
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") scrollToSlide("next");
-    if (e.key === "ArrowUp") scrollToSlide("prev");
+    const tag = (e.target as HTMLElement)?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      scrollToSlide("next");
+    }
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      scrollToSlide("prev");
+    }
   });
 
   if (carousel) {
     carousel.addEventListener(
       "wheel",
       (e) => {
-        e.preventDefault(); // Previene comportamiento errático
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+        e.preventDefault();
         if (isScrolling) return;
         isScrolling = true;
         scrollToSlide(e.deltaY > 0 ? "next" : "prev");
-        setTimeout(() => {
+        window.setTimeout(() => {
           isScrolling = false;
-        }, 800); // Cooldown ajustado
+        }, 700);
       },
       { passive: false },
     );
 
-    // Touch en el contenedor principal
     let touchStartY = 0;
+    let touchStartX = 0;
     carousel.addEventListener(
       "touchstart",
       (e) => {
         touchStartY = e.touches[0].clientY;
+        touchStartX = e.touches[0].clientX;
       },
       { passive: true },
     );
     carousel.addEventListener(
       "touchend",
       (e) => {
-        const diff = touchStartY - e.changedTouches[0].clientY;
-        if (Math.abs(diff) > 50) scrollToSlide(diff > 0 ? "next" : "prev");
+        const diffY = touchStartY - e.changedTouches[0].clientY;
+        const diffX = touchStartX - e.changedTouches[0].clientX;
+        // Solo cambiar slide si el gesto es predominantemente vertical
+        if (Math.abs(diffY) > 50 && Math.abs(diffY) > Math.abs(diffX)) {
+          scrollToSlide(diffY > 0 ? "next" : "prev");
+        }
       },
       { passive: true },
     );
@@ -613,19 +842,61 @@ const testimonials = [
       scrollProgress.style.height = `${(1 / slides.length) * 100}%`;
     }
   });
+
+  const expModal = document.getElementById("experimental-modal");
+  const closeExpBtn = document.getElementById("close-experimental-modal");
+
+  function openExpModal() {
+    if (!expModal) return;
+    expModal.classList.remove("hidden");
+    expModal.classList.add("flex");
+  }
+
+  function closeExpModal() {
+    if (!expModal) return;
+    expModal.classList.add("hidden");
+    expModal.classList.remove("flex");
+  }
+
+  document.querySelectorAll("[data-open-disclaimer]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      openExpModal();
+    });
+  });
+
+  closeExpBtn?.addEventListener("click", closeExpModal);
+  expModal?.querySelectorAll("[data-close-disclaimer]").forEach((btn) => {
+    btn.addEventListener("click", closeExpModal);
+  });
+  expModal?.addEventListener("click", (e) => {
+    if (e.target === expModal) closeExpModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (
+      e.key === "Escape" &&
+      expModal &&
+      !expModal.classList.contains("hidden")
+    ) {
+      closeExpModal();
+    }
+  });
 </script>
 
 <style is:global>
-  /* --- CARRUSEL VERTICAL COMPLETO --- */
+  /* clip evita el scroll horizontal SIN romper position: sticky del Navbar */
+  body {
+    overflow-x: clip;
+  }
+
   .full-page-carousel {
     height: 100vh;
-    height: 100dvh; /* Mejor soporte móvil (dynamic viewport) */
-    width: 100vw;
+    height: 100dvh;
+    width: 100%;
     overflow-y: scroll;
     overflow-x: hidden;
     scroll-snap-type: y mandatory;
     scroll-behavior: smooth;
-    background-color: var(--market-darker); /* Fondo base seguro */
   }
 
   .full-page-carousel::-webkit-scrollbar {
@@ -639,13 +910,12 @@ const testimonials = [
   .scroll-slide {
     height: 100vh;
     height: 100dvh;
-    width: 100vw;
+    width: 100%;
     scroll-snap-align: start;
     scroll-snap-stop: always;
     overflow: hidden;
   }
 
-  /* Ocultar barra de scroll en elementos horizontales (móvil) */
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }

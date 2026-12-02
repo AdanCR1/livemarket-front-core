@@ -19,6 +19,14 @@ export function formatBolivianos(amount: number): string {
   return `Bs ${formatted}`;
 }
 
+function parseDescriptionItems(description?: string | null): string[] {
+  if (!description) return [];
+  return description
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[-•*]\s*/, "").trim())
+    .filter(Boolean);
+}
+
 export function ProductList({
   products,
   niche,
@@ -33,7 +41,7 @@ export function ProductList({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl md:text-2xl font-bold panel-font-display flex items-center gap-2">
+          <h1 className="text-xl md:text-2xl font-bold panel-font-display flex items-center gap-2 text-[var(--panel-text)]">
             <theme.icons.products className="w-6 h-6" style={{ color: theme.primaryColor }} />
             Mis Productos
             <span className="text-xs font-normal text-[var(--panel-muted)]">
@@ -58,10 +66,7 @@ export function ProductList({
       {/* Grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-5 product-grid">
         {products.map((product) => {
-          // 1. Soportar tanto product.media como product.product_media (directo de BD)
           const rawMedia = (product as any).media ?? (product as any).product_media ?? [];
-          
-          // 2. Ordenar por 'order' ascendente para garantizar que se pinte la imagen principal (slot 0)
           const sortedMedia = Array.isArray(rawMedia)
             ? [...rawMedia].sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
             : [];
@@ -70,10 +75,12 @@ export function ProductList({
             ? buildMediaUrl(sortedMedia[0].url)
             : undefined;
 
+          const descItems = parseDescriptionItems(product.description);
+
           return (
             <div key={product.id} className="panel-card product-card flex flex-col">
               {/* Imagen */}
-              <div className="relative h-40 md:h-44 bg-black/30 overflow-hidden">
+              <div className="relative h-40 md:h-44 bg-slate-50 border-b border-slate-200/70 overflow-hidden p-2">
                 <FallbackImage
                   src={firstMedia}
                   alt={product.name}
@@ -90,20 +97,34 @@ export function ProductList({
               </div>
 
               {/* Contenido */}
-              <div className="p-4 flex-1">
-                <h3 className="font-semibold text-sm md:text-base line-clamp-1">
-                  {product.name}
-                </h3>
-                {product.description && (
-                  <p className="text-xs text-[var(--panel-muted)] line-clamp-2 mt-1">
-                    {product.description}
-                  </p>
-                )}
+              <div className="p-4 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3 className="font-semibold text-sm md:text-base line-clamp-1 text-[var(--panel-text)]">
+                    {product.name}
+                  </h3>
+                  {descItems.length > 1 ? (
+                    <ul className="mt-1.5 space-y-1 text-xs text-[var(--panel-muted)]">
+                      {descItems.slice(0, 3).map((line, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <span
+                            className="mt-1.5 w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: theme.primaryColor }}
+                          />
+                          <span className="line-clamp-1">{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : descItems.length === 1 ? (
+                    <p className="text-xs text-[var(--panel-muted)] line-clamp-2 mt-1">
+                      {descItems[0]}
+                    </p>
+                  ) : null}
+                </div>
 
-                <div className="mt-3 flex items-baseline justify-between">
+                <div className="mt-3 pt-2 flex items-baseline justify-between">
                   <span
                     className="text-base md:text-lg font-bold"
-                    style={{ color: theme.accentColor }}
+                    style={{ color: theme.primaryColor }}
                   >
                     {formatBolivianos(product.price)}
                   </span>
@@ -120,7 +141,7 @@ export function ProductList({
                   type="button"
                   onClick={() => onEditClick(product)}
                   title="Editar producto"
-                  className="p-2 rounded-lg border border-[var(--panel-border)] hover:border-[var(--panel-primary)] text-[var(--panel-muted)] hover:text-[var(--panel-text)] transition-colors"
+                  className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-[var(--panel-primary)] text-slate-600 hover:text-[var(--panel-primary)] transition-colors cursor-pointer"
                 >
                   <theme.icons.edit className="w-4 h-4" />
                 </button>
@@ -128,7 +149,7 @@ export function ProductList({
                   type="button"
                   onClick={() => onDeleteClick(product.id)}
                   title="Eliminar producto"
-                  className="p-2 rounded-lg border border-[var(--panel-border)] hover:border-red-500/50 text-[var(--panel-muted)] hover:text-red-400 transition-colors"
+                  className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:border-red-300 hover:bg-red-50 text-slate-600 hover:text-red-600 transition-colors cursor-pointer"
                 >
                   <theme.icons.delete className="w-4 h-4" />
                 </button>
@@ -141,14 +162,14 @@ export function ProductList({
         <button
           type="button"
           onClick={onAddClick}
-          className="panel-card min-h-[220px] md:min-h-[260px] border-dashed flex flex-col items-center justify-center gap-3 p-6 text-[var(--panel-muted)] hover:text-[var(--panel-text)] transition-colors group"
+          className="panel-card min-h-[220px] md:min-h-[260px] border-dashed flex flex-col items-center justify-center gap-3 p-6 text-[var(--panel-muted)] hover:text-[var(--panel-primary)] transition-colors group cursor-pointer"
           style={{ borderStyle: "dashed" }}
         >
           <div
             className="w-12 h-12 rounded-full flex items-center justify-center transition-transform group-hover:scale-110"
             style={{
-              backgroundColor: `${theme.primaryColor}25`,
-              color: theme.accentColor,
+              backgroundColor: `${theme.primaryColor}18`,
+              color: theme.primaryColor,
             }}
           >
             <theme.icons.add className="w-6 h-6" />

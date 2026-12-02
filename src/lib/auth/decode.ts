@@ -2,7 +2,7 @@
 export interface DecodedSession {
     sub: string;
     store_id: string;
-    role: "B2B" | "B2C" | "DRIVER";
+    role: "B2B" | "B2C" | "DRIVER" | "ADMIN";
     business_model?: string;
     iss: string;
     iat: number;
@@ -18,7 +18,6 @@ export function decodeSession(token: string): DecodedSession | null {
         if (parts.length < 2) return null;
 
         let base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-        // Asegurar padding de 4 caracteres para atob
         while (base64.length % 4 !== 0) {
             base64 += "=";
         }

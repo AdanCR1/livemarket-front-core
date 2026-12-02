@@ -109,7 +109,7 @@ export const PANEL_THEMES: Record<string, PanelThemeConfig> = {
     roleGreeting: "Socio tecnológico",
     productCreationTitle: "Nuevo producto tecnológico",
     illustrationLabel: "Circuitos, componentes e innovación digital",
-    dashboardBgImage: "/img/bg-tecnologia.webp",
+    dashboardBgImage: "/img/bg-tech.png",
     icons: baseIcons,
   },
   ropa: {
