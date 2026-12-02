@@ -12,6 +12,8 @@ interface Props {
   description?: string;
   themeClass?: string;
   activeNiche?: string;
+  ogImage?: string;
+  ogType?: "website" | "article" | "product";
 }
 
 const {
@@ -19,9 +21,14 @@ const {
   description = SITE_DESCRIPTION,
   themeClass = "",
   activeNiche,
+  ogImage = "/img/og-marketcloud.jpg",
+  ogType = "website",
 } = Astro.props;
 
 const pageTitle = title ? `${title} — ${SITE_NAME}` : SITE_NAME;
+const origin = Astro.site ?? Astro.url.origin;
+const canonicalUrl = new URL(Astro.url.pathname, origin).href;
+const absoluteOgImage = new URL(ogImage, origin).href;
 
 // Si activeNiche existe, asignamos su fondo correspondiente
 const bgImage = activeNiche ? `/img/bg-${activeNiche}.webp` : null;
@@ -30,6 +37,27 @@ const bgImage = activeNiche ? `/img/bg-${activeNiche}.webp` : null;
 <!doctype html>
 <html lang="es">
   <head>
+    <!-- Canonical -->
+    <link rel="canonical" href={canonicalUrl} />
+
+    <!-- Open Graph (WhatsApp, Facebook, LinkedIn, Telegram) -->
+    <meta property="og:type" content={ogType} />
+    <meta property="og:locale" content="es_BO" />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={absoluteOgImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={pageTitle} />
+
+    <!-- Twitter / X / Discord -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={absoluteOgImage} />
+
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
@@ -50,20 +78,22 @@ const bgImage = activeNiche ? `/img/bg-${activeNiche}.webp` : null;
   <body class={`relative min-h-screen ${themeClass}`}>
     {/* ── Fondo Inmersivo Fijo con Opacidad Cuidadosa ── */}
     {bgImage && (
-      <div class="fixed inset-0 pointer-events-none z-[-1] overflow-hidden" aria-hidden="true">
-        {/* Imagen estática */}
+      <div
+        class="fixed inset-0 pointer-events-none z-[-1] overflow-hidden"
+        aria-hidden="true"
+      >
+        {/* mix-blend-multiply elimina el fondo blanco de la imagen y deja las líneas nítidas */}
         <img
           src={bgImage}
           alt=""
-          class="w-full h-full object-cover object-center opacity-18 filter brightness-75 contrast-125 transition-opacity duration-700"
+          class="w-full h-full object-cover object-center opacity-8 mix-blend-multiply saturate-110"
           loading="eager"
         />
-        {/* Filtro degradado con los colores temáticos del nicho */}
-        <div class="absolute inset-0 bg-gradient-to-b from-[var(--theme-surface)]/85 via-[var(--theme-surface)]/95 to-[var(--theme-surface)]"></div>
-        {/* Brillo radial sutil de acento */}
+
+        {/* Despeje suave en el centro para que el texto y las tarjetas mantengan contraste */}
         <div
-          class="absolute inset-0 opacity-25"
-          style="background: radial-gradient(circle at 50% 10%, var(--theme-primary), transparent 60%);"
+          class="absolute inset-0"
+          style="background: radial-gradient(ellipse 68% 58% at 50% 45%, rgba(78, 111, 143, 0.492), transparent 82%);"
         ></div>
       </div>
     )}

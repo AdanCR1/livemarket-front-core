@@ -63,6 +63,24 @@ function formatAttributeValue(val: unknown): string {
   return OPTION_DISPLAY_LABELS[key] ?? str;
 }
 
+function getProductCondition(product: ProductWithMedia): string | null {
+  const attrs = product.attributes;
+  if (!attrs || typeof attrs !== "object") return null;
+
+  for (const key of ["estado", "condition", "estado_equipo", "condicion", "state"]) {
+    const val = attrs[key];
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+
+  for (const val of Object.values(attrs)) {
+    if (typeof val === "string") {
+      const normalized = val.trim().toLowerCase().replace(/\s+/g, "_");
+      if (normalized in OPTION_DISPLAY_LABELS) return val.trim();
+    }
+  }
+  return null;
+}
+
 function parseDescriptionItems(description?: string | null): string[] {
   if (!description) return [];
   return description
@@ -114,7 +132,7 @@ export function StoreCatalog({
         .then((data) => {
           if (!controller.signal.aborted) setDeliveryAvailable(data.delivery_available === true);
         })
-        .catch(() => {});
+        .catch(() => { });
     }
     return () => controller.abort();
   }, [storeId, buyerAccess]);
@@ -126,6 +144,7 @@ export function StoreCatalog({
 
   const [sortBy, setSortBy] = useState<SortOption>("recent");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
+  const [conditionFilter, setConditionFilter] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
@@ -140,7 +159,7 @@ export function StoreCatalog({
       .then((p) => {
         if (!controller.signal.aborted && p?.full_name) setCustomerName(p.full_name);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => controller.abort();
   }, [buyerAccess]);
 
@@ -207,11 +226,24 @@ export function StoreCatalog({
     return Array.from(cats).sort();
   }, [allProducts]);
 
+  const conditions = useMemo(() => {
+    const set = new Set<string>();
+    allProducts.forEach((p) => {
+      const cond = getProductCondition(p);
+      if (cond) set.add(cond);
+    });
+    return Array.from(set);
+  }, [allProducts]);
+
   const filteredProducts = useMemo(() => {
     let filtered = allProducts;
 
     if (categoryFilter) {
       filtered = filtered.filter((p) => p.attributes?.categoria === categoryFilter);
+    }
+
+    if (conditionFilter) {
+      filtered = filtered.filter((p) => getProductCondition(p) === conditionFilter);
     }
 
     if (searchQuery.trim()) {
@@ -240,7 +272,7 @@ export function StoreCatalog({
     }
 
     return sorted;
-  }, [allProducts, categoryFilter, sortBy, searchQuery]);
+  }, [allProducts, categoryFilter, conditionFilter, sortBy, searchQuery]);
 
   function openProductDetail(product: ProductWithMedia) {
     setSelectedProduct(product);
@@ -296,27 +328,27 @@ export function StoreCatalog({
       const order =
         deliveryType === "PICKUP"
           ? await createPickupOrder(
-              storeId,
-              selectedProduct.id,
-              orderQuantity,
-              notes,
-              requestKey,
-              new Date(pickupDeadline).toISOString()
-            )
+            storeId,
+            selectedProduct.id,
+            orderQuantity,
+            notes,
+            requestKey,
+            new Date(pickupDeadline).toISOString()
+          )
           : await commerceFetch<PurchaseOrder>("/api/checkout", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
-              body: JSON.stringify({
-                store_id: storeId,
-                delivery_type: "DELIVERY",
-                delivery_address: deliveryAddress,
-                dropoff_lat: routeData!.lat,
-                dropoff_lng: routeData!.lng,
-                route_geojson: routeData!.routeGeoJson,
-                items: [{ product_id: selectedProduct.id, quantity: orderQuantity }],
-                notes,
-              }),
-            });
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
+            body: JSON.stringify({
+              store_id: storeId,
+              delivery_type: "DELIVERY",
+              delivery_address: deliveryAddress,
+              dropoff_lat: routeData!.lat,
+              dropoff_lng: routeData!.lng,
+              route_geojson: routeData!.routeGeoJson,
+              items: [{ product_id: selectedProduct.id, quantity: orderQuantity }],
+              notes,
+            }),
+          });
 
       setPayableOrder(order);
       setOrderFeedback({ type: "success", message: "Pedido registrado. Escanea el QR para pagar." });
@@ -394,8 +426,9 @@ export function StoreCatalog({
           </div>
 
           {/* Filtros */}
-          <div className="flex flex-wrap gap-3 mb-6">
-            <div className="relative flex-1 min-w-[200px]">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mb-6">
+            {/* Buscador: Ocupa las 2 columnas en móvil */}
+            <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px]">
               <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -406,13 +439,14 @@ export function StoreCatalog({
               />
             </div>
 
+            {/* Categorías */}
             {categories.length > 0 && (
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-sm text-slate-800 shadow-xs cursor-pointer focus:outline-none focus:border-theme-primary"
+                className="w-full sm:w-auto rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-xs sm:text-sm text-slate-800 shadow-xs cursor-pointer truncate focus:outline-none focus:border-theme-primary"
               >
-                <option value="">Todas las categorías</option>
+                <option value="">Categorías</option>
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
@@ -421,10 +455,29 @@ export function StoreCatalog({
               </select>
             )}
 
+            {/* Estados */}
+            {conditions.length > 0 && (
+              <select
+                aria-label="Filtrar por estado del equipo"
+                value={conditionFilter}
+                onChange={(e) => setConditionFilter(e.target.value)}
+                className="w-full sm:w-auto rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-xs sm:text-sm text-slate-800 shadow-xs cursor-pointer truncate focus:outline-none focus:border-theme-primary"
+              >
+                <option value="">Estados</option>
+                {conditions.map((cond) => (
+                  <option key={cond} value={cond}>
+                    {formatAttributeValue(cond)}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Ordenar: Si hay 3 selects, este ocupa todo el ancho abajo o se ajusta */}
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className="rounded-xl bg-white border border-slate-200 px-4 py-2.5 text-sm text-slate-800 shadow-xs cursor-pointer focus:outline-none focus:border-theme-primary"
+              className={`w-full sm:w-auto rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-xs sm:text-sm text-slate-800 shadow-xs cursor-pointer truncate focus:outline-none focus:border-theme-primary ${categories.length > 0 && conditions.length > 0 ? "col-span-2 sm:col-span-1" : ""
+                }`}
             >
               <option value="recent">Más recientes</option>
               <option value="price-asc">Precio: menor a mayor</option>
@@ -432,6 +485,7 @@ export function StoreCatalog({
               <option value="name">Nombre A-Z</option>
             </select>
           </div>
+
 
           {/* Grilla */}
           {filteredProducts.length === 0 ? (
@@ -638,11 +692,10 @@ function ProductDetailModal({
               />
               {product.stock <= 5 && (
                 <span
-                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide shadow-sm ${
-                    product.stock === 0
-                      ? "bg-red-50 border border-red-200 text-red-700"
-                      : "bg-amber-50 border border-amber-300 text-amber-800"
-                  }`}
+                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide shadow-sm ${product.stock === 0
+                    ? "bg-red-50 border border-red-200 text-red-700"
+                    : "bg-amber-50 border border-amber-300 text-amber-800"
+                    }`}
                 >
                   {product.stock === 0 ? "Agotado" : `Últimas ${product.stock} und.`}
                 </span>
@@ -658,11 +711,10 @@ function ProductDetailModal({
                       key={m.id || idx}
                       type="button"
                       onClick={() => setActiveImageIndex(idx)}
-                      className={`relative w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border-2 p-1 transition-all shrink-0 cursor-pointer ${
-                        activeImageIndex === idx
-                          ? "border-theme-primary ring-2 ring-theme-primary/20 scale-105"
-                          : "border-slate-200 opacity-75 hover:opacity-100"
-                      }`}
+                      className={`relative w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border-2 p-1 transition-all shrink-0 cursor-pointer ${activeImageIndex === idx
+                        ? "border-theme-primary ring-2 ring-theme-primary/20 scale-105"
+                        : "border-slate-200 opacity-75 hover:opacity-100"
+                        }`}
                     >
                       <FallbackImage
                         src={thumbUrl}
@@ -710,13 +762,12 @@ function ProductDetailModal({
                   {storeName}
                 </span>
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                    product.stock === 0
-                      ? "bg-red-50 border-red-200 text-red-700"
-                      : product.stock <= 5
-                        ? "bg-amber-50 border-amber-200 text-amber-800"
-                        : "bg-emerald-50 border-emerald-200 text-emerald-700"
-                  }`}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${product.stock === 0
+                    ? "bg-red-50 border-red-200 text-red-700"
+                    : product.stock <= 5
+                      ? "bg-amber-50 border-amber-200 text-amber-800"
+                      : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    }`}
                 >
                   {product.stock === 0
                     ? "Sin stock"
@@ -781,11 +832,10 @@ function ProductDetailModal({
 
               {feedback && (
                 <div
-                  className={`p-3 rounded-xl text-xs font-medium border ${
-                    feedback.type === "success"
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                      : "bg-red-50 border-red-200 text-red-700"
-                  }`}
+                  className={`p-3 rounded-xl text-xs font-medium border ${feedback.type === "success"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                    : "bg-red-50 border-red-200 text-red-700"
+                    }`}
                 >
                   {feedback.message}
                 </div>
@@ -798,11 +848,10 @@ function ProductDetailModal({
                     <button
                       type="button"
                       onClick={() => setDeliveryType("PICKUP")}
-                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        deliveryType === "PICKUP"
-                          ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                      }`}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${deliveryType === "PICKUP"
+                        ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs"
+                        : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                        }`}
                     >
                       <FiMapPin className="w-4 h-4" />
                       <span>Recoger en tienda</span>
@@ -812,13 +861,12 @@ function ProductDetailModal({
                       type="button"
                       disabled={!deliveryAvailable}
                       onClick={() => setDeliveryType("DELIVERY")}
-                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-                        !deliveryAvailable
-                          ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
-                          : deliveryType === "DELIVERY"
-                            ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs cursor-pointer"
-                            : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer"
-                      }`}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${!deliveryAvailable
+                        ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
+                        : deliveryType === "DELIVERY"
+                          ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs cursor-pointer"
+                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer"
+                        }`}
                     >
                       <FiTruck className="w-4 h-4" />
                       <span>{deliveryAvailable ? "Envío a domicilio" : "Envío no disp."}</span>
@@ -1030,19 +1078,19 @@ export function ProductCard({ product, isLive = false, onClick, href }: ProductC
       href={href}
       type={href ? undefined : "button"}
       onClick={onClick}
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left no-underline transition-all duration-300 cursor-pointer bg-white ${
-        isLive
-          ? "border-red-200 hover:border-red-400 shadow-md shadow-red-500/5 min-w-[230px]"
-          : "border-slate-200/90 hover:border-theme-primary/60 hover:-translate-y-1 shadow-sm hover:shadow-xl hover:shadow-sky-900/5"
-      }`}
+      className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left no-underline transition-all duration-300 cursor-pointer bg-white ${isLive
+        ? "border-red-200 hover:border-red-400 shadow-md shadow-red-500/5 min-w-[230px]"
+        : "border-slate-200/90 hover:border-theme-primary/60 hover:-translate-y-1 shadow-sm hover:shadow-xl hover:shadow-sky-900/5"
+        }`}
     >
       <div className="relative h-44 overflow-hidden bg-gradient-to-br from-slate-50 to-sky-50/40 border-b border-slate-100 p-3">
         <FallbackImage
           src={imageUrl}
           alt={product.name}
           fallbackName={product.name}
-          className="w-full h-full object-contain transition-transform duration-500 group-hover:scale-105"
+          className="w-full h-full object-contain transition-all duration-500 group-hover:scale-105 group-hover:drop-shadow-[-8px_10px_14px_rgba(15,23,42,0.40)]"
         />
+
         {isLive && (
           <div className="absolute top-2.5 left-2.5">
             <span className="px-2.5 py-0.5 rounded-full bg-red-50/95 border border-red-200 text-[10px] font-bold text-red-600 uppercase tracking-wider shadow-xs">

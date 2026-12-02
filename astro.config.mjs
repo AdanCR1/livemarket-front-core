@@ -6,6 +6,10 @@ import cloudflare from "@astrojs/cloudflare";
 
 // https://astro.build/config
 export default defineConfig({
+  site: "https://marke1cloud.online",
+  devToolbar: {
+    enabled: false,
+  },
   output: "server",
   adapter: cloudflare({
     imageService: "compile",

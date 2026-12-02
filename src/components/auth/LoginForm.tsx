@@ -132,37 +132,6 @@ export default function LoginForm() {
                 {loading ? "Ingresando…" : "Iniciar sesión"}
             </button>
 
-            <div className="auth-divider">
-                <span>o continúa con</span>
-            </div>
-
-            <div className="auth-socials">
-                <button
-                    type="button"
-                    className="auth-social"
-                    aria-label="Continuar con Google"
-                    title="Google"
-                >
-                    <span
-                        style={{
-                            fontSize: "15px",
-                            fontWeight: 700,
-                        }}
-                    >
-                        G
-                    </span>
-                </button>
-
-                <button
-                    type="button"
-                    className="auth-social"
-                    aria-label="Continuar con TikTok"
-                    title="TikTok"
-                >
-                    <FiUserPlus size={16} />
-                </button>
-            </div>
-
             <p className="auth-register">
                 ¿No tienes una cuenta?{" "}
                 <a className="inline-block px-1 py-2 text-sm" href="/registro">Regístrate</a>

@@ -98,75 +98,99 @@ export function StoreGrid({ nicheSlug }: StoreGridProps) {
   return (
     <ErrorBoundary>
       <div className="flex flex-col lg:flex-row gap-6 items-start">
-        {/* Sidebar de filtros */}
-        <aside className="w-full lg:w-72 shrink-0 lg:sticky lg:top-24">
-          <div className="rounded-2xl border border-slate-200/90 bg-white/90 backdrop-blur-md p-5 shadow-sm space-y-5">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        {/* Sidebar de filtros (fijo debajo del navbar en móvil y escritorio) */}
+        <aside className="w-full lg:w-72 shrink-0 sticky top-[68px] lg:top-24 z-20">
+          <div className="rounded-2xl border border-slate-200/90 bg-white/95 backdrop-blur-md p-2.5 sm:p-3 lg:p-5 shadow-sm lg:space-y-5">
+            {/* Cabecera visible solo en escritorio */}
+            <div className="hidden lg:flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-800 inline-flex items-center gap-2">
-                <FiSliders className="w-3.5 h-3.5 text-blue-700" />
+                <FiSliders className="w-3.5 h-3.5 text-[#0284c7]" />
                 Filtros
               </span>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={() => changeFilters("", false)}
-                  className="text-[11px] font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer"
+                  className="text-[11px] font-semibold text-[#0284c7] hover:text-sky-800 inline-flex items-center gap-1 cursor-pointer"
                 >
                   <FiRotateCcw className="w-3 h-3" /> Limpiar
                 </button>
               )}
             </div>
 
-            {/* Buscador por zona */}
-            <div className="space-y-2">
-              <label
-                htmlFor="store-zone-search"
-                className="block text-xs font-semibold text-slate-700"
-              >
-                Dirección o zona
-              </label>
-              <div className="relative">
-                <FiMapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  id="store-zone-search"
-                  type="search"
-                  value={zone}
-                  maxLength={120}
-                  placeholder="Ej: Centro, Av. Hernando Siles..."
-                  onChange={(event) => changeFilters(event.target.value, liveOnly)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 transition-all"
-                />
+            {/* Controles: 1 fila compacta en móvil / columna en escritorio */}
+            <div className="flex items-center gap-2 lg:flex-col lg:items-stretch lg:gap-4">
+              {/* Buscador por zona */}
+              <div className="flex-1 min-w-0 lg:space-y-2">
+                <label
+                  htmlFor="store-zone-search"
+                  className="hidden lg:block text-xs font-semibold text-slate-700"
+                >
+                  Dirección o zona
+                </label>
+                <div className="relative">
+                  <FiMapPin className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    id="store-zone-search"
+                    type="search"
+                    value={zone}
+                    maxLength={120}
+                    placeholder="Zona o dirección..."
+                    onChange={(event) => changeFilters(event.target.value, liveOnly)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 pl-9 pr-3 py-2 lg:py-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:bg-white focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/15 transition-all"
+                  />
+                </div>
               </div>
-            </div>
 
-            {/* Interruptor En vivo ahora */}
-            <label className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 hover:border-slate-300 px-3.5 py-3 cursor-pointer transition-colors">
-              <span className="flex items-center gap-2 text-xs font-semibold text-slate-800">
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    liveOnly ? "bg-red-500 animate-pulse" : "bg-slate-400"
-                  }`}
-                />
-                En vivo ahora
-              </span>
-              <input
-                type="checkbox"
-                checked={liveOnly}
-                onChange={(event) => changeFilters(zone, event.target.checked)}
-                className="sr-only"
-              />
-              <span
-                aria-hidden="true"
-                className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${
-                  liveOnly ? "bg-red-500 justify-end" : "bg-slate-300 justify-start"
+              {/* Interruptor En vivo ahora */}
+              <label
+                className={`shrink-0 flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 lg:px-3.5 lg:py-3 cursor-pointer transition-colors ${
+                  liveOnly
+                    ? "border-red-300 bg-red-50/90 text-red-700"
+                    : "border-slate-200 bg-slate-50/80 hover:border-slate-300 text-slate-800"
                 }`}
               >
-                <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
-              </span>
-            </label>
+                <span className="flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      liveOnly ? "bg-red-500 animate-pulse" : "bg-slate-400"
+                    }`}
+                  />
+                  <span className="lg:hidden">En vivo</span>
+                  <span className="hidden lg:inline">En vivo ahora</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={liveOnly}
+                  onChange={(event) => changeFilters(zone, event.target.checked)}
+                  className="sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`hidden lg:flex w-9 h-5 rounded-full p-0.5 transition-colors items-center ${
+                    liveOnly ? "bg-red-500 justify-end" : "bg-slate-300 justify-start"
+                  }`}
+                >
+                  <span className="w-4 h-4 rounded-full bg-white shadow-xs" />
+                </span>
+              </label>
+
+              {/* Botón limpiar compacto solo en móvil */}
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => changeFilters("", false)}
+                  aria-label="Limpiar filtros"
+                  title="Limpiar filtros"
+                  className="lg:hidden shrink-0 p-2 rounded-xl border border-slate-200 bg-slate-50 text-[#0284c7] hover:bg-sky-50 cursor-pointer"
+                >
+                  <FiRotateCcw className="w-4 h-4" />
+                </button>
+              )}
+            </div>
 
             {!hasActiveFilters && (
-              <p className="text-[11px] text-slate-400 leading-relaxed">
+              <p className="hidden lg:block text-[11px] text-slate-400 leading-relaxed">
                 Filtra comercios por ubicación en Sucre o muestra únicamente los que están transmitiendo en vivo.
               </p>
             )}
