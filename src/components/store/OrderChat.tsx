@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   FiArrowLeft,
@@ -70,6 +70,47 @@ export function OrderChat({
   const request = useRef(false);
   const refreshRef = useRef<() => Promise<void>>(async () => { });
   const bottomRef = useRef<HTMLLIElement>(null);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const [viewportStyle, setViewportStyle] = useState<CSSProperties | undefined>(undefined);
+
+  // En móvil, sincronizar el modal con el área visible real sobre el teclado (efecto WhatsApp)
+  useEffect(() => {
+    if (!isOpen) {
+      setViewportStyle(undefined);
+      return;
+    }
+
+    const vv = window.visualViewport;
+    if (!vv) return;
+
+    const syncViewport = () => {
+      if (window.innerWidth >= 640) {
+        setViewportStyle(undefined);
+        return;
+      }
+      setViewportStyle({
+        height: `${vv.height}px`,
+        top: `${vv.offsetTop}px`,
+      });
+      requestAnimationFrame(() => {
+        if (listRef.current) {
+          listRef.current.scrollTop = listRef.current.scrollHeight;
+        }
+      });
+    };
+
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, [isOpen]);
 
   const resolvedLogo = useMemo(() => {
     if (peerRole !== 'B2B' || !peerLogoUrl || logoBroken) return null;
@@ -325,11 +366,12 @@ export function OrderChat({
             aria-modal="true"
             aria-label={`Chat con ${peerName}`}
             onClick={closeModal}
-            className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-hidden overscroll-none animate-fade-in"
+            style={viewportStyle}
+            className="fixed inset-x-0 top-0 h-dvh sm:inset-0 z-[9999] bg-slate-900/60 backdrop-blur-sm flex items-stretch sm:items-center justify-center p-0 sm:p-4 overflow-hidden overscroll-none animate-fade-in"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md h-[88dvh] max-h-[700px] rounded-3xl overflow-hidden bg-white shadow-2xl border border-slate-200/80 flex flex-col"
+              className="w-full h-full sm:max-w-md sm:h-[88dvh] sm:max-h-[700px] rounded-none sm:rounded-3xl overflow-hidden bg-white shadow-2xl sm:border sm:border-slate-200/80 flex flex-col"
             >
               {/* Header estilo WhatsApp */}
               <header className="bg-gradient-to-r from-sky-600 via-cyan-600 to-teal-600 text-white px-3.5 py-3 flex items-center gap-3 shrink-0 shadow-sm">
@@ -407,7 +449,8 @@ export function OrderChat({
 
               {/* Lienzo de mensajes */}
               <div
-                className="flex-1 overflow-y-auto px-3.5 py-4 space-y-2.5"
+                ref={listRef}
+                className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 py-4 space-y-2.5"
                 style={{
                   backgroundColor: '#eef4fa',
                   backgroundImage:
@@ -466,8 +509,8 @@ export function OrderChat({
                         <div className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                           <div
                             className={`relative max-w-[82%] px-3.5 py-2 text-[13px] leading-relaxed whitespace-pre-wrap break-words shadow-xs ${isMine
-                                ? 'bg-gradient-to-br from-sky-500 to-cyan-600 text-white rounded-2xl rounded-tr-sm'
-                                : 'bg-white text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm'
+                              ? 'bg-gradient-to-br from-sky-500 to-cyan-600 text-white rounded-2xl rounded-tr-sm'
+                              : 'bg-white text-slate-800 border border-slate-200/80 rounded-2xl rounded-tl-sm'
                               }`}
                           >
                             <p>{message.body}</p>
@@ -490,7 +533,7 @@ export function OrderChat({
               {/* Footer estilo WhatsApp: input pill + botón circular de envío */}
               <form
                 onSubmit={handleSubmit}
-                className="bg-slate-100/95 border-t border-slate-200 px-3 py-2.5 flex items-end gap-2 shrink-0"
+                className="bg-slate-100/95 border-t border-slate-200 px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] flex items-end gap-2 shrink-0"
               >
                 <div className="flex-1 bg-white border border-slate-200 rounded-3xl px-4 py-2 shadow-2xs focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-500/15 transition-all">
                   <textarea
@@ -501,7 +544,7 @@ export function OrderChat({
                     maxLength={1500}
                     placeholder="Escribe un mensaje..."
                     aria-label="Escribe un mensaje"
-                    className="block w-full max-h-24 resize-none bg-transparent text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none leading-5"
+                    className="block w-full max-h-24 resize-none bg-transparent text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none leading-5"
                   />
                 </div>
 
