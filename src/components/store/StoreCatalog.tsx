@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { FallbackImage } from "../ui/FallbackImage";
 import { LiveBadge } from "../ui/LiveBadge";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
@@ -89,6 +89,19 @@ function parseDescriptionItems(description?: string | null): string[] {
     .filter(Boolean);
 }
 
+function isOrderPayableNow(order: PurchaseOrder): boolean {
+  if (order.status !== "PENDING_PAYMENT" || order.payment_status !== "PENDING") {
+    return false;
+  }
+  if (order.reservation_expires_at) {
+    const expiresAt = Date.parse(order.reservation_expires_at);
+    if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) {
+      return false;
+    }
+  }
+  return true;
+}
+
 type SortOption = "recent" | "price-asc" | "price-desc" | "name";
 
 export function StoreCatalog({
@@ -116,23 +129,68 @@ export function StoreCatalog({
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
   const submittingOrder = useRef(false);
   const [orderFeedback, setOrderFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
-  const [payableOrder, setPayableOrder] = useState<PurchaseOrder | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<{
+    order: PurchaseOrder;
+    productIds: string[];
+  } | null>(null);
+  const [qrModalOpen, setQrModalOpen] = useState(false);
   const [pickupDeadline, setPickupDeadline] = useState("");
   const [deliveryType, setDeliveryType] = useState<"PICKUP" | "DELIVERY">("PICKUP");
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [routeData, setRouteData] = useState<SelectedRouteData | null>(null);
   const [deliveryAvailable, setDeliveryAvailable] = useState(false);
 
+  const syncPendingOrder = useCallback(
+    async (signal?: AbortSignal) => {
+      if (buyerAccess !== "buyer") {
+        setPendingOrder(null);
+        return;
+      }
+      try {
+        const orders = await commerceFetch<PurchaseOrder[]>("/api/orders?scope=purchases", {
+          signal,
+        });
+        if (signal?.aborted || !Array.isArray(orders)) return;
+
+        const activePending = orders.find(
+          (o) => o.store_id === storeId && isOrderPayableNow(o)
+        );
+
+        if (!activePending) {
+          setPendingOrder(null);
+          return;
+        }
+
+        const productIds = (activePending.order_items ?? [])
+          .map((item) => item.product_id)
+          .filter((id): id is string => typeof id === "string" && id.length > 0);
+
+        setPendingOrder({ order: activePending, productIds });
+      } catch {
+        // Si falla la consulta de pedidos pendientes, no bloqueamos el catálogo
+      }
+    },
+    [storeId, buyerAccess]
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void syncPendingOrder(controller.signal);
+    return () => controller.abort();
+  }, [syncPendingOrder]);
+
   useEffect(() => {
     const controller = new AbortController();
     setDeliveryAvailable(false);
     setDeliveryType("PICKUP");
     if (buyerAccess === "buyer") {
-      commerceFetch<{ delivery_available: boolean }>(`/api/checkout?store_id=${storeId}`, { signal: controller.signal })
+      commerceFetch<{ delivery_available: boolean }>(`/api/checkout?store_id=${storeId}`, {
+        signal: controller.signal,
+      })
         .then((data) => {
           if (!controller.signal.aborted) setDeliveryAvailable(data.delivery_available === true);
         })
-        .catch(() => { });
+        .catch(() => {});
     }
     return () => controller.abort();
   }, [storeId, buyerAccess]);
@@ -150,7 +208,11 @@ export function StoreCatalog({
   useEffect(() => {
     if (buyerAccess !== "buyer") return;
     const controller = new AbortController();
-    fetch("/api/profile/name", { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+    fetch("/api/profile/name", {
+      credentials: "same-origin",
+      cache: "no-store",
+      signal: controller.signal,
+    })
       .then(async (res) => {
         if (!res.ok) return null;
         const data = await res.json();
@@ -159,12 +221,12 @@ export function StoreCatalog({
       .then((p) => {
         if (!controller.signal.aborted && p?.full_name) setCustomerName(p.full_name);
       })
-      .catch(() => { });
+      .catch(() => {});
     return () => controller.abort();
   }, [buyerAccess]);
 
   useEffect(() => {
-    loadCatalog();
+    void loadCatalog();
   }, [storeId, isLive]);
 
   useEffect(() => {
@@ -195,7 +257,9 @@ export function StoreCatalog({
 
     const [liveResult, catalogResult] = await Promise.all([
       isLive ? InventoryService.getLiveProducts(storeId) : Promise.resolve({ data: [], error: null }),
-      initialProducts ? Promise.resolve({ data: initialProducts, error: null }) : InventoryService.getProductsByStore(storeId),
+      initialProducts
+        ? Promise.resolve({ data: initialProducts, error: null })
+        : InventoryService.getProductsByStore(storeId),
     ]);
 
     if (catalogResult.error) {
@@ -328,29 +392,30 @@ export function StoreCatalog({
       const order =
         deliveryType === "PICKUP"
           ? await createPickupOrder(
-            storeId,
-            selectedProduct.id,
-            orderQuantity,
-            notes,
-            requestKey,
-            new Date(pickupDeadline).toISOString()
-          )
-          : await commerceFetch<PurchaseOrder>("/api/checkout", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
-            body: JSON.stringify({
-              store_id: storeId,
-              delivery_type: "DELIVERY",
-              delivery_address: deliveryAddress,
-              dropoff_lat: routeData!.lat,
-              dropoff_lng: routeData!.lng,
-              route_geojson: routeData!.routeGeoJson,
-              items: [{ product_id: selectedProduct.id, quantity: orderQuantity }],
+              storeId,
+              selectedProduct.id,
+              orderQuantity,
               notes,
-            }),
-          });
+              requestKey,
+              new Date(pickupDeadline).toISOString()
+            )
+          : await commerceFetch<PurchaseOrder>("/api/checkout", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Idempotency-Key": requestKey },
+              body: JSON.stringify({
+                store_id: storeId,
+                delivery_type: "DELIVERY",
+                delivery_address: deliveryAddress,
+                dropoff_lat: routeData!.lat,
+                dropoff_lng: routeData!.lng,
+                route_geojson: routeData!.routeGeoJson,
+                items: [{ product_id: selectedProduct.id, quantity: orderQuantity }],
+                notes,
+              }),
+            });
 
-      setPayableOrder(order);
+      setPendingOrder({ order, productIds: [selectedProduct.id] });
+      setQrModalOpen(true);
       setOrderFeedback({ type: "success", message: "Pedido registrado. Escanea el QR para pagar." });
     } catch (err) {
       setOrderFeedback({
@@ -374,9 +439,40 @@ export function StoreCatalog({
     );
   }
 
+  const hasActiveQrForSelected =
+    selectedProduct !== null &&
+    pendingOrder !== null &&
+    (pendingOrder.productIds.length === 0 ||
+      pendingOrder.productIds.includes(selectedProduct.id));
+
   return (
     <ErrorBoundary>
       <div className="space-y-8">
+        {pendingOrder && !qrModalOpen && (
+          <div className="rounded-2xl border border-sky-200 bg-sky-50/95 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="text-xs sm:text-sm text-sky-950">
+              <span className="font-bold">Tienes un pedido pendiente de pago</span>{" "}
+              <span className="text-sky-700">(#{pendingOrder.order.id.slice(0, 8)})</span>.
+              Reabre tu código QR para completar la compra sin duplicar el pedido.
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setQrModalOpen(true)}
+                className="px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
+              >
+                Ver QR de pago activo
+              </button>
+              <a
+                href="/mis-pedidos"
+                className="px-3.5 py-2 rounded-xl border border-sky-200 bg-white hover:bg-sky-100 text-sky-800 text-xs font-semibold transition-colors"
+              >
+                Mis pedidos
+              </a>
+            </div>
+          </div>
+        )}
+
         {/* ═══════ SECCIÓN LIVE ═══════ */}
         {liveRequested && !isLive && (
           <p role="status" className="text-sm text-slate-600">
@@ -427,7 +523,6 @@ export function StoreCatalog({
 
           {/* Filtros */}
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5 sm:gap-3 mb-6">
-            {/* Buscador: Ocupa las 2 columnas en móvil */}
             <div className="relative col-span-2 sm:flex-1 sm:min-w-[200px]">
               <FiSearch className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -439,7 +534,6 @@ export function StoreCatalog({
               />
             </div>
 
-            {/* Categorías */}
             {categories.length > 0 && (
               <select
                 value={categoryFilter}
@@ -455,7 +549,6 @@ export function StoreCatalog({
               </select>
             )}
 
-            {/* Estados */}
             {conditions.length > 0 && (
               <select
                 aria-label="Filtrar por estado del equipo"
@@ -472,12 +565,12 @@ export function StoreCatalog({
               </select>
             )}
 
-            {/* Ordenar: Si hay 3 selects, este ocupa todo el ancho abajo o se ajusta */}
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as SortOption)}
-              className={`w-full sm:w-auto rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-xs sm:text-sm text-slate-800 shadow-xs cursor-pointer truncate focus:outline-none focus:border-theme-primary ${categories.length > 0 && conditions.length > 0 ? "col-span-2 sm:col-span-1" : ""
-                }`}
+              className={`w-full sm:w-auto rounded-xl bg-white border border-slate-200 px-3 py-2.5 text-xs sm:text-sm text-slate-800 shadow-xs cursor-pointer truncate focus:outline-none focus:border-theme-primary ${
+                categories.length > 0 && conditions.length > 0 ? "col-span-2 sm:col-span-1" : ""
+              }`}
             >
               <option value="recent">Más recientes</option>
               <option value="price-asc">Precio: menor a mayor</option>
@@ -485,7 +578,6 @@ export function StoreCatalog({
               <option value="name">Nombre A-Z</option>
             </select>
           </div>
-
 
           {/* Grilla */}
           {filteredProducts.length === 0 ? (
@@ -511,19 +603,27 @@ export function StoreCatalog({
           )}
         </section>
 
-        {/* ═══════ MODAL DETALLE DE PRODUCTO Y CHECKOUT B2C ═══════ */}
-        {payableOrder && (
+        {/* ═══════ MODAL PAGO QR Y DETALLE DE PRODUCTO ═══════ */}
+        {pendingOrder && qrModalOpen && (
           <PaymentQR
-            order={payableOrder}
+            order={pendingOrder.order}
             onClose={() => {
-              setPayableOrder(null);
+              setQrModalOpen(false);
+              void syncPendingOrder();
+            }}
+            onPaid={() => {
+              setQrModalOpen(false);
+              setPendingOrder(null);
               setSelectedProduct(null);
               void loadCatalog();
             }}
           />
         )}
+
         {selectedProduct && (
           <ProductDetailModal
+            hasActiveQr={hasActiveQrForSelected}
+            onReopenQr={() => setQrModalOpen(true)}
             product={selectedProduct}
             storeName={storeName}
             onClose={() => setSelectedProduct(null)}
@@ -563,6 +663,8 @@ export function StoreCatalog({
 interface ProductDetailModalProps {
   product: ProductWithMedia;
   storeName: string;
+  hasActiveQr: boolean;
+  onReopenQr: () => void;
   onClose: () => void;
   orderQuantity: number;
   setOrderQuantity: (n: number) => void;
@@ -593,6 +695,8 @@ interface ProductDetailModalProps {
 function ProductDetailModal({
   product,
   storeName,
+  hasActiveQr,
+  onReopenQr,
   onClose,
   orderQuantity,
   setOrderQuantity,
@@ -668,8 +772,7 @@ function ProductDetailModal({
         onClick={(e) => e.stopPropagation()}
         className="bg-white border border-slate-200 rounded-3xl max-w-5xl w-full max-h-[92vh] overflow-y-auto shadow-2xl relative text-slate-900"
       >
-        {/* Franja superior decorativa */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-theme-primary  to-theme-accent sticky top-0 z-20" />
+        <div className="h-1.5 w-full bg-gradient-to-r from-theme-primary to-theme-accent sticky top-0 z-20" />
 
         <button
           type="button"
@@ -692,10 +795,11 @@ function ProductDetailModal({
               />
               {product.stock <= 5 && (
                 <span
-                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide shadow-sm ${product.stock === 0
-                    ? "bg-red-50 border border-red-200 text-red-700"
-                    : "bg-amber-50 border border-amber-300 text-amber-800"
-                    }`}
+                  className={`absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wide shadow-sm ${
+                    product.stock === 0
+                      ? "bg-red-50 border border-red-200 text-red-700"
+                      : "bg-amber-50 border border-amber-300 text-amber-800"
+                  }`}
                 >
                   {product.stock === 0 ? "Agotado" : `Últimas ${product.stock} und.`}
                 </span>
@@ -711,10 +815,11 @@ function ProductDetailModal({
                       key={m.id || idx}
                       type="button"
                       onClick={() => setActiveImageIndex(idx)}
-                      className={`relative w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border-2 p-1 transition-all shrink-0 cursor-pointer ${activeImageIndex === idx
-                        ? "border-theme-primary ring-2 ring-theme-primary/20 scale-105"
-                        : "border-slate-200 opacity-75 hover:opacity-100"
-                        }`}
+                      className={`relative w-16 h-16 rounded-xl overflow-hidden bg-slate-50 border-2 p-1 transition-all shrink-0 cursor-pointer ${
+                        activeImageIndex === idx
+                          ? "border-theme-primary ring-2 ring-theme-primary/20 scale-105"
+                          : "border-slate-200 opacity-75 hover:opacity-100"
+                      }`}
                     >
                       <FallbackImage
                         src={thumbUrl}
@@ -753,21 +858,21 @@ function ProductDetailModal({
             )}
           </div>
 
-          {/* Columna Derecha: Info + Descripción en lista + Checkout */}
+          {/* Columna Derecha: Info + Descripción + Checkout */}
           <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
             <div className="space-y-4">
-              {/* Badges de contexto */}
               <div className="flex flex-wrap items-center gap-2 pr-8">
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-sky-50 border border-sky-200 text-sky-700">
                   {storeName}
                 </span>
                 <span
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${product.stock === 0
-                    ? "bg-red-50 border-red-200 text-red-700"
-                    : product.stock <= 5
-                      ? "bg-amber-50 border-amber-200 text-amber-800"
-                      : "bg-emerald-50 border-emerald-200 text-emerald-700"
-                    }`}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                    product.stock === 0
+                      ? "bg-red-50 border-red-200 text-red-700"
+                      : product.stock <= 5
+                        ? "bg-amber-50 border-amber-200 text-amber-800"
+                        : "bg-emerald-50 border-emerald-200 text-emerald-700"
+                  }`}
                 >
                   {product.stock === 0
                     ? "Sin stock"
@@ -813,7 +918,6 @@ function ProductDetailModal({
               )}
             </div>
 
-            {/* Formulario de Checkout / Pedido */}
             <form
               onSubmit={onSubmitOrder}
               className="rounded-2xl bg-slate-50/90 border border-slate-200 p-4 sm:p-5 space-y-4"
@@ -821,37 +925,38 @@ function ProductDetailModal({
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
                 <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-2">
                   <FiShoppingBag className="w-4 h-4 text-theme-primary" />
-                  Configurar pedido
+                  {hasActiveQr ? "Pedido pendiente de pago" : "Configurar pedido"}
                 </span>
-                {storeCanSell === true && buyerAccess === "buyer" && (
+                {!hasActiveQr && storeCanSell === true && buyerAccess === "buyer" && (
                   <span className="text-xs text-slate-500">
                     Total: <strong className="text-theme-primary text-sm">{totalOrderPrice}</strong>
                   </span>
                 )}
               </div>
 
-              {feedback && (
+              {!hasActiveQr && feedback && (
                 <div
-                  className={`p-3 rounded-xl text-xs font-medium border ${feedback.type === "success"
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                    : "bg-red-50 border-red-200 text-red-700"
-                    }`}
+                  className={`p-3 rounded-xl text-xs font-medium border ${
+                    feedback.type === "success"
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                      : "bg-red-50 border-red-200 text-red-700"
+                  }`}
                 >
                   {feedback.message}
                 </div>
               )}
 
-              {storeCanSell === true && buyerAccess === "buyer" && (
+              {!hasActiveQr && storeCanSell === true && buyerAccess === "buyer" && (
                 <>
-                  {/* Selector visual de modalidad */}
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => setDeliveryType("PICKUP")}
-                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${deliveryType === "PICKUP"
-                        ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs"
-                        : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                        }`}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                        deliveryType === "PICKUP"
+                          ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs"
+                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                      }`}
                     >
                       <FiMapPin className="w-4 h-4" />
                       <span>Recoger en tienda</span>
@@ -861,19 +966,19 @@ function ProductDetailModal({
                       type="button"
                       disabled={!deliveryAvailable}
                       onClick={() => setDeliveryType("DELIVERY")}
-                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${!deliveryAvailable
-                        ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
-                        : deliveryType === "DELIVERY"
-                          ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs cursor-pointer"
-                          : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer"
-                        }`}
+                      className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
+                        !deliveryAvailable
+                          ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
+                          : deliveryType === "DELIVERY"
+                            ? "bg-sky-50 border-theme-primary text-theme-primary shadow-xs cursor-pointer"
+                            : "bg-white border-slate-200 text-slate-600 hover:border-slate-300 cursor-pointer"
+                      }`}
                     >
                       <FiTruck className="w-4 h-4" />
                       <span>{deliveryAvailable ? "Envío a domicilio" : "Envío no disp."}</span>
                     </button>
                   </div>
 
-                  {/* Cantidad + Datos de contacto */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="rounded-xl bg-white border border-slate-200 px-3 py-2 flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-slate-500 uppercase">Cantidad</span>
@@ -984,7 +1089,7 @@ function ProductDetailModal({
                 </>
               )}
 
-              {storeCanSell !== true && (
+              {!hasActiveQr && storeCanSell !== true && (
                 <div
                   className="space-y-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800"
                   role="status"
@@ -1004,12 +1109,12 @@ function ProductDetailModal({
                 </div>
               )}
 
-              {buyerAccess === "owner" && (
+              {!hasActiveQr && buyerAccess === "owner" && (
                 <a className="block text-xs font-semibold text-theme-primary underline" href="/planes">
                   Gestionar plan de la tienda
                 </a>
               )}
-              {storeCanSell === true && buyerAccess === "guest" && (
+              {!hasActiveQr && storeCanSell === true && buyerAccess === "guest" && (
                 <a
                   className="block w-full py-2.5 text-center rounded-xl bg-sky-50 border border-sky-200 text-xs font-bold text-theme-primary hover:bg-sky-100 transition-colors"
                   href={loginUrl}
@@ -1017,17 +1122,26 @@ function ProductDetailModal({
                   Iniciar sesión para comprar
                 </a>
               )}
-              {storeCanSell === true && buyerAccess === "restricted" && (
+              {!hasActiveQr && storeCanSell === true && buyerAccess === "restricted" && (
                 <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5">
                   Tu cuenta no puede crear pedidos.
                 </p>
               )}
 
-              {storeCanSell === true && buyerAccess === "buyer" && (
+              {hasActiveQr ? (
+                <button
+                  type="button"
+                  onClick={onReopenQr}
+                  className="w-full py-3 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white font-bold text-sm shadow-md shadow-sky-500/20 transition-all cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <FiCheck className="w-4 h-4" />
+                  <span>Ver QR de pago activo</span>
+                </button>
+              ) : storeCanSell === true && buyerAccess === "buyer" ? (
                 <button
                   type="submit"
                   disabled={isSubmitting || product.stock === 0 || storeCanSell !== true}
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-theme-primary to-theme-accent text-white font-bold text-sm shadow-md shadow-sky-500/20 hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-[#0284c7] to-sky-500 text-white font-bold text-sm shadow-md shadow-sky-500/20 hover:brightness-105 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                 >
                   {isSubmitting ? (
                     "Procesando pedido..."
@@ -1040,7 +1154,7 @@ function ProductDetailModal({
                     </>
                   )}
                 </button>
-              )}
+              ) : null}
             </form>
           </div>
         </div>
@@ -1078,10 +1192,11 @@ export function ProductCard({ product, isLive = false, onClick, href }: ProductC
       href={href}
       type={href ? undefined : "button"}
       onClick={onClick}
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left no-underline transition-all duration-300 cursor-pointer bg-white ${isLive
-        ? "border-red-200 hover:border-red-400 shadow-md shadow-red-500/5 min-w-[230px]"
-        : "border-slate-200/90 hover:border-theme-primary/60 hover:-translate-y-1 shadow-sm hover:shadow-xl hover:shadow-sky-900/5"
-        }`}
+      className={`group relative flex flex-col overflow-hidden rounded-2xl border text-left no-underline transition-all duration-300 cursor-pointer bg-white ${
+        isLive
+          ? "border-red-200 hover:border-red-400 shadow-md shadow-red-500/5 min-w-[230px]"
+          : "border-slate-200/90 hover:border-theme-primary/60 hover:-translate-y-1 shadow-sm hover:shadow-xl hover:shadow-sky-900/5"
+      }`}
     >
       <div className="relative h-44 overflow-hidden bg-gradient-to-br from-slate-50 to-sky-50/40 border-b border-slate-100 p-3">
         <FallbackImage
