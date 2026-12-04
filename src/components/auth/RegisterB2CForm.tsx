@@ -7,7 +7,6 @@ import {
     FiUser,
 } from "react-icons/fi";
 import { AuthService } from "../../lib/types/services";
-import { establishSession } from "../../components/auth/establishSession";
 import type { RegisterB2CPayload } from "../../lib/types/types";
 
 export default function RegisterB2CForm() {
@@ -32,50 +31,31 @@ export default function RegisterB2CForm() {
             display_name: form.display_name?.trim() || undefined,
         });
 
-        if (registerError) {
-            setError(registerError);
-            setLoading(false);
-            return;
-        }
-
-        const result = await establishSession({
-          email: form.email,
-          password: form.password,
-        });
         setLoading(false);
 
-        if (!result.ok) {
-            setSuccess(true);
+        if (registerError) {
+            setError(registerError);
             return;
         }
 
-        window.location.href = result.redirectTo;
+        setSuccess(true);
     }
 
     if (success) {
         return (
             <div className="auth-success">
                 <div className="auth-success-icon">
-                    <svg
-                        width="22"
-                        height="22"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                    >
-                        <path d="M20 6 9 17l-5-5" />
-                    </svg>
+                    <FiMail size={22} />
                 </div>
 
                 <p>
-                    Tu cuenta fue creada correctamente.
+                    Te enviamos un correo de confirmación a{" "}
+                    <strong>{form.email}</strong>. Revisa tu bandeja de entrada
+                    (o spam) y confirma tu cuenta antes de iniciar sesión.
                 </p>
 
                 <a href="/login" className="auth-button">
-                    Iniciar sesión
+                    Ir a iniciar sesión
                 </a>
             </div>
         );
